@@ -713,8 +713,11 @@ BOOLEAN IsNoAvbOrangeModeEnabled (VOID)
 
 BOOLEAN IsLicenseTermsAccepted (VOID)
 {
+  /* xuanyuan build: first-boot license terms gate removed (personal use);
+     always report accepted so the terms screen never blocks boot */
   EnsurePostAblMiscCfgLoaded ();
-  return mLicenseTermsAcceptedCached;
+  (VOID)mLicenseTermsAcceptedCached;
+  return TRUE;
 }
 
 BOOLEAN IsLicenseTermsDeclined (VOID)
