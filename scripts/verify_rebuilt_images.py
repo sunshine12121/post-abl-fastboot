@@ -760,8 +760,11 @@ def verify_universal_core(
         "PABL-FB 正在运行 - 若卡屏超过 30 秒，请长按电源键 + 音量减强制重启".encode("utf-8") + b"\x00",
         b"BootExecutingBanner:",
         b"Avoid flashing between 00:00 and 06:00!",
-        b"LinuxLoader: first-boot license terms not yet accepted; showing prompt\n",
-        b"LinuxLoader: license terms declined; entering stock-restore-only Fastboot\n",
+        # xuanyuan build: first-boot license terms gate intentionally removed;
+        # LTO eliminates the gate block and its debug strings, so these two
+        # legacy strings are no longer required:
+        #   b"LinuxLoader: first-boot license terms not yet accepted; showing prompt\n",
+        #   b"LinuxLoader: license terms declined; entering stock-restore-only Fastboot\n",
         b"terms-status\x00",
         b"stock-restore-targets\x00",
         b"oem poweroff\x00",
