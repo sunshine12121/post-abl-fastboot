@@ -559,7 +559,32 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
       BootIntoFastboot = FALSE;
     }
   } else {
-    BootIntoFastboot = TRUE;
+    /* xuanyuan: auto-detect trailing kernel on every boot — when a valid
+       trailing kernel image is present on the active boot partition,
+       boot Android; otherwise stay in the Post-ABL Fastboot menu.
+       Pressing the Fastboot hotkey still forces the menu. */
+    CHAR16                  AutoPartName[MAX_GPT_NAME_SIZE];
+    PABL_TRAILING_BOOT_META AutoMeta;
+    BOOLEAN                 AutoTrailPresent = FALSE;
+
+    ZeroMem (AutoPartName, sizeof (AutoPartName));
+    Status = ResolveBootPartitionForSlot (NULL, AutoPartName,
+                                          ARRAY_SIZE (AutoPartName));
+    if (!EFI_ERROR (Status) &&
+        (ReadTrailingBootMeta (AutoPartName, &AutoMeta) == EFI_SUCCESS)) {
+      AutoTrailPresent = TRUE;
+      DEBUG ((EFI_D_WARN,
+              "LinuxLoader: trailing kernel present on %s, auto-booting Android\n",
+              AutoPartName));
+    }
+
+    Status = GetKeyPress (&KeyPressed);
+    if ((Status == EFI_SUCCESS && KeyPressed == FastbootHotkey) ||
+        !AutoTrailPresent) {
+      BootIntoFastboot = TRUE;
+    } else {
+      BootIntoFastboot = FALSE;
+    }
   }
 
   // Check for reboot mode (non-fatal; keep FASTBOOT_MODE on error)
@@ -715,6 +740,14 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
       Status = BootFromTrailingKernel (FALSE, SilentBootMode, BootReasonAlarm);
       DEBUG ((EFI_D_ERROR,
               "Primary BootFromTrailingKernel returned: %r, entering Fastboot...\n",
+              Status));
+    } else {
+      /* xuanyuan: auto-detect path — primary target is still FASTBOOT, but
+         the boot-target decision verified a valid trailing kernel exists;
+         boot Android now (fall back to Fastboot menu on failure) */
+      Status = BootFromTrailingKernel (FALSE, SilentBootMode, BootReasonAlarm);
+      DEBUG ((EFI_D_ERROR,
+              "Auto-detect BootFromTrailingKernel returned: %r, entering Fastboot...\n",
               Status));
     }
   }
