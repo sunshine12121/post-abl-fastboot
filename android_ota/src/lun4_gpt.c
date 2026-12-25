@@ -33,6 +33,15 @@ static const pabl_gpt_hole_def_t DADA_GPT_HOLES[] = {
 };
 #define DADA_GPT_HOLE_COUNT (sizeof(DADA_GPT_HOLES) / sizeof(DADA_GPT_HOLES[0]))
 
+/* Xiaomi 15 Ultra (xuanyuan): LUN4 layout identical to haotian/dada (verified
+ * against stock mi_gpt_both4.bin, 4096-byte sectors). */
+static const pabl_gpt_hole_def_t XUANYUAN_GPT_HOLES[] = {
+    { "vbmeta_a", 164998ULL, 32ULL,  SELINUX_CTX_VENDOR_AB_BLK, 0 },
+    { "pvmfw_a",  244822ULL, 256ULL, SELINUX_CTX_VENDOR_AB_BLK, 0 },
+    { "pvmfw_b",  482444ULL, 256ULL, SELINUX_CTX_VENDOR_AB_BLK, 1 },
+};
+#define XUANYUAN_GPT_HOLE_COUNT (sizeof(XUANYUAN_GPT_HOLES) / sizeof(XUANYUAN_GPT_HOLES[0]))
+
 static uint32_t read_le32(const uint8_t *p)
 {
     return ((uint32_t)p[0]) |
@@ -111,6 +120,14 @@ static int is_dada_alias(const char *device_key)
             strcasecmp(device_key, "sm8750/xiaomi-dada") == 0);
 }
 
+static int is_xuanyuan_alias(const char *device_key)
+{
+    if (!device_key || !device_key[0]) return 0;
+    return (strcasecmp(device_key, "xuanyuan") == 0 ||
+            strcasecmp(device_key, "xiaomi-xuanyuan") == 0 ||
+            strcasecmp(device_key, "sm8750/xiaomi-xuanyuan") == 0);
+}
+
 static int lookup_builtin_preset(const char *device_key,
                                  const pabl_gpt_hole_def_t **out_src,
                                  size_t *out_src_count)
@@ -128,6 +145,11 @@ static int lookup_builtin_preset(const char *device_key,
     if (is_dada_alias(device_key)) {
         *out_src = DADA_GPT_HOLES;
         *out_src_count = DADA_GPT_HOLE_COUNT;
+        return 1;
+    }
+    if (is_xuanyuan_alias(device_key)) {
+        *out_src = XUANYUAN_GPT_HOLES;
+        *out_src_count = XUANYUAN_GPT_HOLE_COUNT;
         return 1;
     }
     return 0;
