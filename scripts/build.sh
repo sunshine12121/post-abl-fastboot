@@ -319,6 +319,23 @@ else
     fi
 fi
 
+# [1.5/6] Per-device FD link-base override.
+# The shared Pakala.fdf links the UEFI FD at 0xFF300000, which matches every
+# device whose BootShim UEFI_BASE is 0xFF300000. Devices that relocated the FD
+# in PlatformMemoryMapLib (e.g. xiaomi-houji at 0xFF400000 to stay clear of
+# kernel DT reserved regions) must ALSO have the FD linked at the address it
+# is copied to; otherwise adrp-based PC-relative references land off by the
+# relocation delta and UEFI dies before PrePi prints anything. Force-restore
+# the pristine FDF first so switching devices never inherits a stale patch.
+FDF_PATH="Platforms/${CFG_PACKAGE}/Pakala.fdf"
+if [ -f "${REPO_WIN}/src_overlay/${FDF_PATH}" ]; then
+    cp -f "${REPO_WIN}/src_overlay/${FDF_PATH}" "${FDF_PATH}"
+    if [ -n "${CFG_BOOTSHIM_BASE}" ] && [ "${CFG_BOOTSHIM_BASE}" != "0xFF300000" ]; then
+        sed -i "s|^BaseAddress   = 0xFF300000|BaseAddress   = ${CFG_BOOTSHIM_BASE}|" "${FDF_PATH}"
+        echo "FD link-base override: ${FDF_PATH} BaseAddress -> ${CFG_BOOTSHIM_BASE}"
+    fi
+fi
+
 if [ "${EXPORT_PATCH}" -eq 1 ]; then
     echo "[2/6] Exporting QcomModulePkg patch (delta vs CLO ${CLO_ABL_TAG})..."
     mkdir -p "${REPO_WIN}/src_overlay/patches"
