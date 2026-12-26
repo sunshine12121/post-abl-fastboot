@@ -420,8 +420,11 @@ EFI_STATUS DeviceInfoInit (VOID)
 
   if (FirstReadDevInfo) {
     gBS->SetMem (&DevInfo, sizeof (DevInfo), 0);
-    Status =
-        ReadWriteDeviceInfo (READ_CONFIG, (VOID *)&DevInfo, sizeof (DevInfo));
+    /* houji bring-up: skip the VB/RPMB device-state read. It goes through Qseecom/SCM
+     * and stalls post-ABL while UFS/Qsee are not usable; fall back to the devinfo
+     * partition attempt and then the read-only defaults path below. */
+    DEBUG ((EFI_D_ERROR, "HBR: skip ReadWriteDeviceInfo (VB/RPMB) bring-up\n"));
+    Status = EFI_NOT_FOUND;
     if (!EFI_ERROR (Status) &&
         (CompareMem (DevInfo.magic, DEVICE_MAGIC, DEVICE_MAGIC_SIZE) == 0)) {
       DevInfoSource = DEVICE_INFO_SOURCE_RPMB;

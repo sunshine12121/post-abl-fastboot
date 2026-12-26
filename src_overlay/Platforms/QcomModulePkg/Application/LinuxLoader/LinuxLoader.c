@@ -506,25 +506,31 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
   TBan = GetTimerCountms ();
 
   CaptureStockAblHandoff ();
+  DEBUG ((EFI_D_ERROR, "HBR: post-capture before DeviceInfoInit\n"));
 
   // Initialize verified boot & Read Device Info (non-fatal)
   Status = DeviceInfoInit ();
+  DEBUG ((EFI_D_ERROR, "HBR: DeviceInfoInit=%r\n", Status));
   TDev = GetTimerCountms ();
   if (Status != EFI_SUCCESS) {
     DEBUG ((EFI_D_ERROR, "Initialize the device info failed (non-fatal): %r\n", Status));
   }
 
   Status = EnumeratePartitions ();
+  DEBUG ((EFI_D_ERROR, "HBR: EnumeratePartitions=%r\n", Status));
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR, "LinuxLoader: Could not enumerate partitions (non-fatal): %r\n",
             Status));
   } else {
     UpdatePartitionEntries ();
+    DEBUG ((EFI_D_ERROR, "HBR: UpdatePartitionEntries done\n"));
     MultiSlotBoot = PartitionHasMultiSlot ((CONST CHAR16 *)L"boot");
+    DEBUG ((EFI_D_ERROR, "HBR: MultiSlotBoot=%d\n", (UINT32)MultiSlotBoot));
     if (MultiSlotBoot) {
       DEBUG ((EFI_D_VERBOSE, "Multi Slot boot is supported\n"));
       FindPtnActiveSlot ();
       Status = MarkCurrentSlotSuccessful ();
+      DEBUG ((EFI_D_ERROR, "HBR: MarkCurrentSlotSuccessful=%r\n", Status));
       if (EFI_ERROR (Status)) {
         DEBUG ((EFI_D_ERROR,
                 "LinuxLoader: MarkCurrentSlotSuccessful failed (non-fatal): %r\n",
