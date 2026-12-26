@@ -690,6 +690,16 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
     }
   }
 
+  /* houji bring-up: force the PABL-FB Fastboot UI first (do not auto-boot Android)
+   * so the menu rendering path is exercised without relying on key detection. */
+  if (!IsLicenseTermsDeclined ()) {
+    if (!BootIntoFastboot) {
+      DEBUG ((EFI_D_WARN,
+              "LinuxLoader: [bring-up] forcing Fastboot UI before primary target\n"));
+    }
+    BootIntoFastboot = TRUE;
+  }
+
   if (!BootIntoFastboot) {
     if (OneShotAction == POST_ABL_ONESHOT_ESP) {
       Status = BootFromEsp (ImageHandle);
