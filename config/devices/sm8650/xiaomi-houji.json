@@ -15,7 +15,7 @@
   "extra_submodules": [],
   "bootshim": {
     "mode": "default",
-    "uefi_base": "0xF8000000",
+    "uefi_base": "0xFF400000",
     "uefi_size": "0x00400000",
     "custom_src": null
   },
@@ -410,7 +410,7 @@
       },
       {
         "name": "UEFI FD",
-        "addr": "0xF8000000",
+        "addr": "0xFF400000",
         "length": "0x00400000"
       },
       {
