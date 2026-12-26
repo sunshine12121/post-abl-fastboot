@@ -1,70 +1,27 @@
 {
   "schemaVersion": 2,
   "version": "v2.1.0",
-  "versionCode": 170,
-  "zipUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2.1.0/pabl_ota_bridge.zip",
+  "versionCode": 188,
+  "zipUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-c0308a9/pabl_ota_bridge.zip",
   "changelog": "https://raw.githubusercontent.com/WASDDestroy/post-abl-fastboot/main/README.md",
   "pabl_fb": {
     "version": "v2.1.0",
-    "versionCode": 170,
-    "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2.1.0/PABL-FB_TB522_20261221.img",
-    "sha256": "f64f24dd4abdb15d615624aff239e606431a55144571995ae88e12a619d46ee4",
-    "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2.1.0"
+    "versionCode": 188,
+    "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-c0308a9/PABL-FB_HOUJI_20261226.img",
+    "sha256": "93cf036ad39bb5fb18c9c58a784d2738eae8e159a7b0f29e018269cded04ed35",
+    "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2026.12.26-c0308a9"
   },
   "devices": {
-    "sm8475/xiaomi-mayfly": {
+    "sm8650/xiaomi-houji": {
       "version": "v2.1.0",
-      "versionCode": 170,
-      "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2.1.0/PABL-FB_MAYFLY_20261221.img",
-      "sha256": "caf92382a5128eb3d33b84f6189fcb8f57c84e4440440658f7d634b6ee5e9e45",
-      "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2.1.0",
+      "versionCode": 188,
+      "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-c0308a9/PABL-FB_HOUJI_20261226.img",
+      "sha256": "93cf036ad39bb5fb18c9c58a784d2738eae8e159a7b0f29e018269cded04ed35",
+      "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2026.12.26-c0308a9",
       "aliases": [
-        "mayfly",
-        "2206123SC",
-        "L3S",
-        "Xiaomi 12S",
-        "xiaomi-mayfly"
-      ]
-    },
-    "sm8750/lenovo-tb522": {
-      "version": "v2.1.0",
-      "versionCode": 170,
-      "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2.1.0/PABL-FB_TB522_20261221.img",
-      "sha256": "f64f24dd4abdb15d615624aff239e606431a55144571995ae88e12a619d46ee4",
-      "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2.1.0",
-      "aliases": [
-        "mojito",
-        "TB522FU",
-        "lenovo-tb522"
-      ]
-    },
-    "sm8750/xiaomi-dada": {
-      "version": "v2.1.0",
-      "versionCode": 170,
-      "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2.1.0/PABL-FB_DADA_20261221.img",
-      "sha256": "6386b3a609ab895719d21d573b0962752d7cb92a63fe8c23b283728322c107bb",
-      "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2.1.0",
-      "aliases": [
-        "dada",
-        "24129PN74C",
-        "24129PN74G",
-        "24129PN74I",
-        "Xiaomi 15",
-        "xiaomi-dada"
-      ]
-    },
-    "sm8750/xiaomi-haotian": {
-      "version": "v2.1.0",
-      "versionCode": 170,
-      "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2.1.0/PABL-FB_HAOTIAN_20261221.img",
-      "sha256": "7a12c9d0e5ad58cc2b3ed8c2e5fe4f3c282279699f156c55f3cccbbb6f552b59",
-      "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2.1.0",
-      "aliases": [
-        "haotian",
-        "24101PNB7C",
-        "2410DPN6CC",
-        "Xiaomi 15 Pro",
-        "xiaomi-haotian"
+        "houji",
+        "Xiaomi 14",
+        "xiaomi-houji"
       ]
     }
   }
