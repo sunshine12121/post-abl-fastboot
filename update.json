@@ -1,27 +1,30 @@
 {
   "schemaVersion": 2,
   "version": "v2.1.0",
-  "versionCode": 191,
-  "zipUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-2147031/pabl_ota_bridge.zip",
+  "versionCode": 194,
+  "zipUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-cba27ff/pabl_ota_bridge.zip",
   "changelog": "https://raw.githubusercontent.com/WASDDestroy/post-abl-fastboot/main/README.md",
   "pabl_fb": {
     "version": "v2.1.0",
-    "versionCode": 191,
-    "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-2147031/PABL-FB_HOUJI_20261226.img",
-    "sha256": "60f50956bd7787bdb191a57ad2a04cc8b431f1a3523b7a37780c0984dfb576c1",
-    "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2026.12.26-2147031"
+    "versionCode": 194,
+    "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-cba27ff/PABL-FB_DADA_20261226.img",
+    "sha256": "94306e31e57c12eaa54731f0cd43815f8ce38e9cceda0d14b0cd823fe377c6d4",
+    "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2026.12.26-cba27ff"
   },
   "devices": {
-    "sm8650/xiaomi-houji": {
+    "sm8750/xiaomi-dada": {
       "version": "v2.1.0",
-      "versionCode": 191,
-      "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-2147031/PABL-FB_HOUJI_20261226.img",
-      "sha256": "60f50956bd7787bdb191a57ad2a04cc8b431f1a3523b7a37780c0984dfb576c1",
-      "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2026.12.26-2147031",
+      "versionCode": 194,
+      "imgUrl": "https://github.com/WASDDestroy/post-abl-fastboot/releases/download/v2026.12.26-cba27ff/PABL-FB_DADA_20261226.img",
+      "sha256": "94306e31e57c12eaa54731f0cd43815f8ce38e9cceda0d14b0cd823fe377c6d4",
+      "changelog": "https://github.com/WASDDestroy/post-abl-fastboot/releases/tag/v2026.12.26-cba27ff",
       "aliases": [
-        "houji",
-        "Xiaomi 14",
-        "xiaomi-houji"
+        "dada",
+        "24129PN74C",
+        "24129PN74G",
+        "24129PN74I",
+        "Xiaomi 15",
+        "xiaomi-dada"
       ]
     }
   }
