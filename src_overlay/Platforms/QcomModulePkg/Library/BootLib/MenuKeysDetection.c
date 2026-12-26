@@ -2203,6 +2203,10 @@ MenuKeysHandler (IN EFI_EVENT Event, IN VOID *Context)
   UINT32 CurrentKey = SCAN_NULL;
   STATIC UINT32 LastKey = SCAN_NULL;
   STATIC UINT64 KeyPressStartTime;
+  STATIC UINT32 KeyDbgLogged = 0xFFFFFFFFU;
+  STATIC UINT32 KeyDbgCalls = 0;
+
+  KeyDbgCalls++;
 
   if (MenuInfo->Info.MenuType == DISPLAY_MENU_LICENSE_TERMS) {
     UpdateLicenseTermsCountdown (MenuInfo);
@@ -2222,6 +2226,11 @@ MenuKeysHandler (IN EFI_EVENT Event, IN VOID *Context)
   }
 
   Status = GetKeyPress (&CurrentKey);
+  if (CurrentKey != KeyDbgLogged) {
+    DEBUG ((EFI_D_ERROR, "KEYDBG: key=%u status=%r menu=%u calls=%u\n",
+            CurrentKey, Status, (UINT32)MenuInfo->Info.MenuType, KeyDbgCalls));
+    KeyDbgLogged = CurrentKey;
+  }
   if (Status != EFI_SUCCESS && Status != EFI_NOT_READY) {
     DEBUG ((EFI_D_ERROR, "Error reading key status: %r\n", Status));
     goto Exit;
@@ -2310,6 +2319,8 @@ MenuKeysDetectionInit (IN VOID *mMenuInfo)
         gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK,
                           MenuKeysHandler, MenuInfo, &CallbackKeyDetection);
     DEBUG ((EFI_D_VERBOSE, "Create keys detection event: %r\n", Status));
+    DEBUG ((EFI_D_ERROR, "KEYDBG: init event=%r menu=%u\n",
+            Status, (UINT32)MenuInfo->Info.MenuType));
 
     if (!EFI_ERROR (Status) && CallbackKeyDetection)
       StartKeyDetectTimer ();
