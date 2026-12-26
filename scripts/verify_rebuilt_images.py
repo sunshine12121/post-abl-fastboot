@@ -1123,7 +1123,11 @@ def inspect_target_image(img_path: Path, cfg: dict) -> dict:
     uefi_base = device_config.parse_int(bs_cfg["uefi_base"])
     uefi_size = device_config.parse_int(bs_cfg["uefi_size"])
     expected_min_payload = 0x70 + uefi_size
-    if cfg["bootimg"].get("payload_mode") == "gzip_shim_fd_plus_dtb":
+    custom_shim = (
+        bs_cfg.get("mode") == "custom_asm"
+        and cfg["bootimg"].get("payload_mode") != "gzip_shim_fd_plus_dtb"
+    )
+    if cfg["bootimg"].get("payload_mode") == "gzip_shim_fd_plus_dtb" or custom_shim:
         assert boot["decompressed_size"] >= expected_min_payload, (
             f"{img_path.name}: payload too small {boot['decompressed_size']} < {expected_min_payload}"
         )
@@ -1132,8 +1136,18 @@ def inspect_target_image(img_path: Path, cfg: dict) -> dict:
             f"{img_path.name}: unexpected payload size {boot['decompressed_size']} != {expected_min_payload}"
         )
 
-    bootshim = boot["payload"][:0x70]
-    fd_bytes = boot["payload"][0x70 : 0x70 + uefi_size]
+    if custom_shim:
+        # Diagnostic/custom bootshim (e.g. paint-stage bring-up shim): the
+        # postbuild_bootpayload packer appends the FD right after the shim,
+        # so the shim size is whatever precedes the trailing uefi_size bytes.
+        shim_size = boot["decompressed_size"] - uefi_size
+        assert shim_size >= 0x70, (
+            f"{img_path.name}: custom BootShim too small ({shim_size} bytes)"
+        )
+    else:
+        shim_size = 0x70
+    bootshim = boot["payload"][:shim_size]
+    fd_bytes = boot["payload"][shim_size : shim_size + uefi_size]
     assert len(fd_bytes) == uefi_size, f"Unexpected FD size {len(fd_bytes)}"
 
     bs_info = check_bootshim(bootshim, uefi_base, uefi_size)
