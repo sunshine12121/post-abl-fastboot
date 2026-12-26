@@ -109,7 +109,10 @@ def emit_shell_env(cfg: dict) -> str:
         "CFG_INTERM_DTB_DST": interm_dtb.get("dst") or "",
         "CFG_RELEASE_GEN_UPDATE_JSON": "1" if release.get("generate_update_json", False) else "0",
     }
-    return "\n".join(f"{k}={shlex.quote(v)}" for k, v in env_map.items())
+    # "export" is required: PlatformBuildNoSb.py reads CFG_SILICON via
+    # os.environ for PackagesPath. Without export, eval in build.sh only sets
+    # shell vars and the python build process would fall back to Sm8750.
+    return "\n".join(f"export {k}={shlex.quote(v)}" for k, v in env_map.items())
 
 
 def main(argv: list[str] | None = None) -> int:
