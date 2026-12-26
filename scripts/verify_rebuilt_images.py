@@ -68,8 +68,16 @@ def parse_bootimg(path: Path) -> dict:
 
 
 def check_bootshim(bootshim: bytes, expected_base: int, expected_size: int) -> dict:
-    assert len(bootshim) == 0x70, f"Expected 0x70 bytes BootShim, got {len(bootshim)}"
-    assert bootshim[0x38:0x3C] == b"ARM\x64", f"Missing ARM64 magic in BootShim: {bootshim[0x38:0x3C]!r}"
+    if len(bootshim) == 0x70:
+        assert bootshim[0x38:0x3C] == b"ARM\x64", (
+            f"Missing ARM64 magic in BootShim: {bootshim[0x38:0x3C]!r}"
+        )
+    else:
+        # Custom/diagnostic bootshim (e.g. paint-stage bring-up shim): size may
+        # differ, but the ARMd magic and the base/size constants stay mandatory.
+        assert b"ARM\x64" in bootshim, (
+            f"Missing ARM64 magic in custom BootShim ({len(bootshim)} bytes)"
+        )
     u32s = struct.unpack("<" + "I" * (len(bootshim) // 4), bootshim)
     u64s = [struct.unpack_from("<Q", bootshim, i)[0] for i in range(0, len(bootshim) - 7, 4)]
     has_base = (expected_base in u32s) or (expected_base in u64s)

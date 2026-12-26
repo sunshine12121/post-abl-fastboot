@@ -391,13 +391,18 @@ BOOTSHIM_SPEC="${CFG_BOOTSHIM_MODE}:${CFG_BOOTSHIM_BASE}:${CFG_BOOTSHIM_SIZE}:${
 BOOTSHIM_SPEC_FILE="BootShim/.last_bootshim_spec"
 BOOTSHIM_BIN="BootShim/BootShim.bin"
 if [ "${CFG_BOOTSHIM_MODE}" = "custom_asm" ]; then
-    mkdir -p "Build/${CFG_PACKAGE}"
+    mkdir -p "Build/${CFG_PACKAGE}" "BootShim"
     "${CLANG_BIN%/}/clang" --target=aarch64-linux-gnu -c \
         "${CFG_BOOTSHIM_SRC}" \
         -o "Build/${CFG_PACKAGE}/BootShim_custom.elf" \
         -DUEFI_BASE="${CFG_BOOTSHIM_BASE}" -DUEFI_SIZE="${CFG_BOOTSHIM_SIZE}"
     "${CLANG_BIN%/}/llvm-objcopy" -O binary \
         "Build/${CFG_PACKAGE}/BootShim_custom.elf" "Build/${CFG_PACKAGE}/BootShim_custom.bin"
+    # The PostBuild Bootimg packer always reads BootShim/BootShim.bin, so the
+    # custom binary must replace it. Writing the spec file also guarantees a
+    # later default-mode build rebuilds the stock shim instead of reusing this one.
+    cp -f "Build/${CFG_PACKAGE}/BootShim_custom.bin" "BootShim/BootShim.bin"
+    printf '%s\n' "${BOOTSHIM_SPEC}" > "${BOOTSHIM_SPEC_FILE}"
     BOOTSHIM_BIN="Build/${CFG_PACKAGE}/BootShim_custom.bin"
 else
     if [ "${NEED_CLEAN}" -eq 0 ] && [ -f "BootShim/BootShim.bin" ] && \

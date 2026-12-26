@@ -14,10 +14,10 @@
   "silicon_seed_from": "Silicon/QC/Sm8550/QcomPkg",
   "extra_submodules": [],
   "bootshim": {
-    "mode": "default",
+    "mode": "custom_asm",
     "uefi_base": "0xFF400000",
     "uefi_size": "0x00400000",
-    "custom_src": null
+    "custom_src": "BootShimDiag/houji_paint.S"
   },
   "bootimg": {
     "header_version": 4,
