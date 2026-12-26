@@ -1,0 +1,432 @@
+{
+  "soc": "sm8650",
+  "silicon": "Sm8650",
+  "device": "xiaomi-houji",
+  "product_tag": "HOUJI",
+  "aliases": [
+    "houji",
+    "Xiaomi 14",
+    "xiaomi-houji"
+  ],
+  "package": "PakalaPkg",
+  "platform_build_script": "Platforms/PakalaPkg/PlatformBuildNoSb.py",
+  "fd_filename": "SM8750_EFI.fd",
+  "silicon_seed_from": "Silicon/QC/Sm8550/QcomPkg",
+  "extra_submodules": [],
+  "bootshim": {
+    "mode": "default",
+    "uefi_base": "0xF8000000",
+    "uefi_size": "0x00400000",
+    "custom_src": null
+  },
+  "bootimg": {
+    "header_version": 4,
+    "pagesize": 4096,
+    "os_version": "13.0.0",
+    "os_patch_level": "2023-04-01",
+    "payload_mode": "postbuild_bootpayload",
+    "append_dtb": null,
+    "output_image_name": "uefi_houji_nosb_v4.img",
+    "intermediate_fd_name": "SM8750_EFI_HOUJI_NOSB.fd",
+    "intermediate_dtb": {
+      "src": "Platforms/PakalaPkg/Device/xiaomi-houji/DeviceTreeBlob/Android/android-houji.dtb",
+      "dst": "houji_sm8650.dtb"
+    }
+  },
+  "oem_profile": {
+    "library": "xiaomi",
+    "has_oemowninfo": false,
+    "has_rpmb_region": false,
+    "has_boardid_dxe": false,
+    "has_bl_unlock_sn": false,
+    "wifi_only_no_imei": false,
+    "has_xiaomi_miproduct_noavb_patch": true,
+    "fastboot_hotkey": "vol_up_down",
+    "boot_hw_wdog_guard": true
+  },
+  "verify": {
+    "expected_resolution": [
+      1200,
+      2670
+    ],
+    "smbios_tokens": [
+      "Xiaomi",
+      "Xiaomi 14"
+    ],
+    "abl_product": null,
+    "banner_model": "Xiaomi 14",
+    "local_extracted_dir": null,
+    "omitted_dxe_guids": [],
+    "required_dxe_guids": {},
+    "required_raw_files": [
+      "Panel_N11u_42_02_0a_amoled_dsc_cmd.xml",
+      "Panel_N3_42_0d_0a_ltpo_dsc_cmd.xml"
+    ],
+    "apriori_order": [
+      [
+        "EnvDxeEnhanced",
+        "90a49afd-422f-08ae-9611-e788d3804845"
+      ],
+      [
+        "QcomWDogDxe",
+        "040e1e61-0afb-411b-9ec9-00f3fc59cc13"
+      ],
+      [
+        "SmemDxe",
+        "f541d663-4a48-40aa-aabf-ff158ccae34c"
+      ],
+      [
+        "DALSys",
+        "8e9bd160-b184-11df-94e2-0800200c9a66"
+      ],
+      [
+        "HWIODxeDriver",
+        "af9763a2-033b-4109-8e17-56a98d380c92"
+      ],
+      [
+        "ChipInfo",
+        "10e193df-9966-44e7-b17c-59dd831e20fc"
+      ],
+      [
+        "PlatformInfoDxeDriver",
+        "b105211b-bbbd-4add-a3b0-d1cf4a52154c"
+      ],
+      [
+        "ProjectInfoDxe",
+        "0a8d6360-7ef3-11ea-b20f-b3a524584400"
+      ],
+      [
+        "HALIOMMU",
+        "9a00771f-36d4-4dd5-8916-c48ed9b16b86"
+      ],
+      [
+        "ULogDxe",
+        "e43128a8-8692-42b6-8afa-676158578d18"
+      ],
+      [
+        "IPCCDxe",
+        "42031f68-1f0b-429b-93f1-0eb0cf89ddbf"
+      ],
+      [
+        "CmdDbDxe",
+        "aba01ff8-2ccb-4e12-8b2e-cd3f4a742993"
+      ],
+      [
+        "PwrUtilsDxe",
+        "0401b830-bff9-44a2-a5f6-95734a33c017"
+      ],
+      [
+        "NpaDxe",
+        "cb29f4d1-7f37-4692-a416-93e82e219711"
+      ],
+      [
+        "RpmhDxe",
+        "cb29f4d1-7f37-4692-a416-93e82e219766"
+      ],
+      [
+        "VcsDxe",
+        "8bd3b475-401a-4b0b-9315-edee61a1eae5"
+      ],
+      [
+        "ClockDxe",
+        "4db5dea6-5302-4d1a-8a82-677a683b0d29"
+      ],
+      [
+        "ICBDxe",
+        "5824f9de-17d2-4b1f-a5fe-5eb77fa53093"
+      ],
+      [
+        "ShmBridgeDxeLA",
+        "41ebb6a6-2c19-4c02-841d-848ce004a282"
+      ],
+      [
+        "ScmDxeCompat",
+        "4b4973ee-401b-4f36-a6a9-533dfccdfc33"
+      ],
+      [
+        "DALTLMM",
+        "8681cc5a-0df6-441e-b4b8-e915c538f067"
+      ],
+      [
+        "I2C",
+        "04de8591-d2b3-4077-bbbe-b12070094eb6"
+      ],
+      [
+        "SPMI",
+        "2a7b4bef-80cd-49e1-b473-374ba4d673fc"
+      ],
+      [
+        "ResetRuntimeDxe",
+        "3ae17db7-3cc5-4b89-9304-9549211057ef"
+      ],
+      [
+        "DiskIoDxe",
+        "6b38f7b4-ad98-40e9-9093-aca2b5a253c4"
+      ],
+      [
+        "PartitionDxe",
+        "1fa1f39e-feff-4aae-bd7b-38a070a3b609"
+      ],
+      [
+        "SdccDxe",
+        "f10f76db-42c1-533f-34a8-69be24653110"
+      ],
+      [
+        "UFSDxe",
+        "0d35cd8e-97ea-4f9a-96af-0f0d89f76567"
+      ],
+      [
+        "PmicDxe",
+        "5776232e-082d-4b75-9a0e-fe1d13f7a5d9"
+      ],
+      [
+        "TzDxeLA",
+        "cf6dfc66-14ab-4e13-84db-9c02912d1404"
+      ],
+      [
+        "DDRInfoDxe",
+        "7db0793a-4402-4be1-906e-d0fabad2707e"
+      ],
+      [
+        "FvDxe",
+        "16ae0290-fd71-4e89-8fe1-39a838cb538d"
+      ],
+      [
+        "PILProxyDxe",
+        "8cf9c920-d5e6-4dac-bef9-6e6a4eec7add"
+      ],
+      [
+        "PILDxe",
+        "1d317734-4083-47c6-83ea-e3a42f2a6bff"
+      ],
+      [
+        "SPSSDxe",
+        "5d787b6c-6254-43f5-a7a8-cb25329cf97e"
+      ],
+      [
+        "SPI",
+        "7a32bd23-f735-4f57-aa1a-447d2fe3be0d"
+      ],
+      [
+        "HSUART",
+        "8c102bba-15a9-4c40-8599-6d0f5689da5b"
+      ],
+      [
+        "PmicGlinkDxe",
+        "6d4a9cf7-cc0c-42b0-aa89-f6a6a8d99273"
+      ],
+      [
+        "UsbPwrCtrlDxe",
+        "11faed4c-b21f-4d88-8e48-c4c28a1e50df"
+      ],
+      [
+        "QcomChargerDxeLA",
+        "4bce7f36-428e-4393-99e3-7e0844404dba"
+      ],
+      [
+        "ChargerExDxe",
+        "2e3042f3-2bb9-463f-8866-56d75b7c4ab0"
+      ],
+      [
+        "UsbfnDwc3Dxe",
+        "94f8a6a7-dc34-4101-88c1-99179cceae83"
+      ],
+      [
+        "XhciPciEmulation",
+        "beb12bee-f6e1-11e1-9fb8-6c626de4aeb1"
+      ],
+      [
+        "XhciDxe",
+        "b7f50e91-a759-412c-ade4-dcd03e7f7c28"
+      ],
+      [
+        "UsbBusDxe",
+        "240612b7-a063-11d4-9a3a-0090273fc14d"
+      ],
+      [
+        "UsbMassStorageDxe",
+        "9fb4b4a7-42c0-4bcd-8540-9bcc6711f83e"
+      ],
+      [
+        "UsbMsdDxe",
+        "5af77f10-90df-4e7e-8325-a17ec09d5443"
+      ],
+      [
+        "UsbConfigDxe",
+        "cd823a4d-7dec-4531-ae5d-4134fa4127b8"
+      ],
+      [
+        "ButtonsDxe",
+        "5bd181db-0487-4f1a-ae73-820e165611b3"
+      ],
+      [
+        "TsensDxe",
+        "f09ad92e-485c-9cdb-3e05-3385c38f94cc"
+      ],
+      [
+        "GpiDxe",
+        "569ea0de-b557-4043-84cf-01103fe516e5"
+      ],
+      [
+        "UCDxe",
+        "5f0937cd-73f9-445e-b320-bb6fd5d3cbde"
+      ],
+      [
+        "RngDxe",
+        "b0d3689e-11f8-43c6-8ece-023a29cec35b"
+      ],
+      [
+        "SimpleTextInOutSerial",
+        "857a8741-0eec-43bd-9482-27d14ed47d72"
+      ],
+      [
+        "ASN1X509Dxe",
+        "c2f9a4f5-f7b4-43e7-ba99-5ea804cc103a"
+      ],
+      [
+        "SecRSADxe",
+        "32c71e68-83a8-46ed-aed1-094e71b12057"
+      ],
+      [
+        "VerifiedBootDxe",
+        "fd975fb5-92c3-40b3-b05c-9c434326ab64"
+      ],
+      [
+        "RmVmDxe",
+        "1d9cc582-7a90-4109-835b-0cb05b6762e1"
+      ],
+      [
+        "QRKSDxe",
+        "3cf7f36e-5a97-496a-bb4b-d4f9937fa311"
+      ],
+      [
+        "ParserDxe",
+        "4a568b8a-4d9d-4984-9c75-cee33698e451"
+      ],
+      [
+        "PsStateDxe",
+        "92bdcb29-d427-400e-847d-37345fc1d5f0"
+      ],
+      [
+        "UsbDeviceDxe",
+        "3299a266-15f0-4346-8318-716336736d3e"
+      ],
+      [
+        "UsbInitDxe",
+        "0a134f0e-075e-40b3-9c63-3b3906804663"
+      ],
+      [
+        "FontDxe",
+        "ed15ffd5-bc96-4107-9118-95366600188e"
+      ],
+      [
+        "EmbeddedMonotonicCounter",
+        "37795ba0-e1cf-4ed5-bd8b-16df6bcb1e1a"
+      ]
+    ],
+    "dxe_binary_patches": {
+      "QcomWDogDxe": [
+        [
+          "0x22a4",
+          "00008052c0035fd6"
+        ]
+      ],
+      "SPMI": [
+        [
+          "0x154c",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x2e58",
+          "00008052c0035fd6"
+        ]
+      ],
+      "UsbConfigDxe": [
+        [
+          "0x41e8",
+          "96000014"
+        ],
+        [
+          "0x561c",
+          "0d000014"
+        ]
+      ],
+      "UFSDxe": [
+        [
+          "0xa468",
+          "210080d28f010094"
+        ],
+        [
+          "0x10f5c",
+          "e00313aa010080525effff9703000014"
+        ],
+        [
+          "0x19230",
+          "00008052c0035fd6"
+        ]
+      ],
+      "PmicDxe": [
+        [
+          "0x1ca14",
+          "00008052c0035fd6"
+        ]
+      ],
+      "QcomChargerDxeLA": [
+        [
+          "0xe3b8",
+          "e0031faa"
+        ],
+        [
+          "0xe3bc",
+          "28038052"
+        ]
+      ]
+    },
+    "memory_map_checks": [
+      {
+        "name": "Global SYNC",
+        "addr": "0x82600000",
+        "length": "0x00100000"
+      },
+      {
+        "name": "FD Reserved I",
+        "addr": "0xA7000000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "DXE Heap",
+        "addr": "0xB8000000",
+        "length": "0x1BA00000"
+      },
+      {
+        "name": "Kernel Log",
+        "addr": "0xF3000000",
+        "length": "0x00200000"
+      },
+      {
+        "name": "Display Reserved",
+        "addr": "0xFC400000",
+        "length": "0x02B00000"
+      },
+      {
+        "name": "UEFI FD",
+        "addr": "0xF8000000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "LLCC LPI",
+        "addr": "0xFF800000",
+        "length": "0x00600000"
+      }
+    ],
+    "sec_finder_token": "PakalaSecFinder",
+    "dload_cookie_addr": "0x01FD9000",
+    "check_bds_linuxloader_only": true,
+    "check_sec_finder_unit": false,
+    "check_gpt4_templates": false
+  },
+  "release": {
+    "include_gpt_tool": false,
+    "generate_update_json": true
+  }
+}

@@ -11,6 +11,11 @@ import uuid
 from io import StringIO
 from pathlib import Path
 
+# Silicon package directory (PackagesPath member). Overridable per device via
+# CFG_SILICON (device JSON "silicon"), e.g. "Sm8650" seeds Silicon/QC/Sm8650.
+SiliconDirName = os.environ.get("CFG_SILICON", "Sm8750")
+# Build-config key: keeps the FDF FD output name (SM8750_EFI.fd) and the
+# build_cfg/sm8750.json PostBuild lookup stable across silicon overlays.
 SiliconName = "Sm8750"
 PlatformName = "Pakala"
 PackageName = PlatformName + "Pkg"
@@ -40,7 +45,7 @@ class CommonPlatform():
         "Features/DFCI",
         "Features/CONFIG",
         "Binaries",
-        "Silicon/QC/" + SiliconName
+        "Silicon/QC/" + SiliconDirName
     )
 
 
