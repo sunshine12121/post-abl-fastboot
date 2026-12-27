@@ -229,5 +229,11 @@
   "release": {
     "include_gpt_tool": false,
     "generate_update_json": true
+  },
+  "firmware_extract": {
+    "dxe_guids": {
+      "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6",
+      "FontDxe": "ed15ffd5-bc96-4107-9118-95366600188e"
+    }
   }
 }
