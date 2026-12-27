@@ -1943,6 +1943,23 @@ def verify_declarative_extract_profile(cfg: dict, product_out: Path) -> dict:
     )
 
     ext_cfg = cfg.get("firmware_extract") or {}
+    if not ext_cfg:
+        # Embedded-binaries mode (legacy fork devices): proprietary DXE binaries live
+        # directly under src_overlay/Binaries and no firmware extraction is performed.
+        # Skip the firmware-extraction profile assertions below.
+        catalog = extract_dxe.load_qcom_guid_catalog()
+        manifest = extract_dxe.load_device_overlay_manifest(cfg, catalog)
+        patch_keys = set(((cfg.get("verify") or {}).get("dxe_binary_patches") or {}).keys())
+        return {
+            "mode": "embedded-binaries",
+            "baseline_version": None,
+            "seed_asset": None,
+            "dxe_driver_count": len(manifest["dxe_specs"]),
+            "raw_files_count": len(manifest["freeform_specs"]),
+            "patched_driver_count": len(patch_keys),
+            "intermediate_dtb_sha256_verified": False,
+        }
+
     assert ext_cfg.get("baseline_version"), f"{cfg['_config_path']}: missing firmware_extract.baseline_version"
     assert ext_cfg.get("uefi_elf_sha256"), f"{cfg['_config_path']}: missing firmware_extract.uefi_elf_sha256"
 

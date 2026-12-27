@@ -66,13 +66,15 @@
     "UsbfnDwc3Dxe": "94f8a6a7-dc34-4101-88c1-99179cceae83",
     "VcsDxe": "8bd3b475-401a-4b0b-9315-edee61a1eae5",
     "XhciDxe": "b7f50e91-a759-412c-ade4-dcd03e7f7c28",
-    "XhciPciEmulationDxe": "beb12bee-f6e1-11e1-9fb8-6c626de4aeb1"
+    "XhciPciEmulationDxe": "beb12bee-f6e1-11e1-9fb8-6c626de4aeb1",
+    "FontDxe": "ed15ffd5-bc96-4107-9118-95366600188e"
   },
   "by_package": {
     "PakalaPkg": {
       "FvUtilsDxe": "16ae0290-fd71-4e89-8fe1-39a838cb538d",
       "ShmBridgeDxeLA": "41ebb6a6-2c19-4c02-841d-848ce004a282",
-      "VerifiedBootDxe": "fd975fb5-92c3-40b3-b05c-9c434326ab64"
+      "VerifiedBootDxe": "fd975fb5-92c3-40b3-b05c-9c434326ab64",
+      "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6"
     },
     "WaipioPkg": {
       "FvUtilsDxe": "e2534a24-1d9a-4a54-aaec-be8836d0f45d",
