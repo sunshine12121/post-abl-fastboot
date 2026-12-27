@@ -122,6 +122,11 @@ def main() -> None:
         help="Device key in 'devices' used to populate backward-compatible top-level pabl_fb",
     )
     parser.add_argument("--module-zip-name", default="pabl_ota_bridge.zip", help="Asset filename for module zip")
+    parser.add_argument(
+        "--changelog-url",
+        default="",
+        help="Optional top-level changelog URL (defaults to raw main/README.md)",
+    )
     parser.add_argument("--version", default="", help="Override version string")
     parser.add_argument("--version-code", type=int, default=0, help="Override integer versionCode")
     args = parser.parse_args()
@@ -179,12 +184,16 @@ def main() -> None:
         first_key = next(iter(devices))
         legacy_pabl_fb = {k: v for k, v in devices[first_key].items() if k != "aliases"}
 
+    top_changelog = (
+        args.changelog_url.strip()
+        or f"https://raw.githubusercontent.com/{args.repo}/main/README.md"
+    )
     manifest: dict = {
         "schemaVersion": 2,
         "version": ver_name,
         "versionCode": ver_code,
         "zipUrl": f"{base_dl}/{args.module_zip_name}",
-        "changelog": f"https://raw.githubusercontent.com/{args.repo}/main/README.md",
+        "changelog": top_changelog,
         "pabl_fb": legacy_pabl_fb,
     }
     if devices:

@@ -74,26 +74,12 @@ set -u
 echo "Using python: $(which python3) ($(python3 --version))"
 echo "Using pip: $(which pip)"
 
-# 3. Clone & pin Project-Aloha/mu_aloha_platforms and CodeLinaro ABL baseline
+# 3. Clone & pin Project-Aloha/mu_aloha_platforms (+ shallow key submodules) and CodeLinaro ABL baseline
 cd "${WORK}"
-if [ ! -d "${WORK}/mu_aloha_platforms/.git" ]; then
-  rm -rf "${WORK}/mu_aloha_platforms"
-  mkdir -p "${WORK}/mu_aloha_platforms"
-  git -C "${WORK}/mu_aloha_platforms" init
-  git -C "${WORK}/mu_aloha_platforms" remote add origin "${MU_ALOHA_REPO}"
-  retry_cmd git -C "${WORK}/mu_aloha_platforms" fetch --depth 1 origin "${MU_ALOHA_COMMIT}"
-  git -C "${WORK}/mu_aloha_platforms" checkout --detach FETCH_HEAD
-elif [ "$(git -C "${WORK}/mu_aloha_platforms" rev-parse HEAD)" != "${MU_ALOHA_COMMIT}" ]; then
-  retry_cmd git -C "${WORK}/mu_aloha_platforms" fetch --depth 1 origin "${MU_ALOHA_COMMIT}"
-  git -C "${WORK}/mu_aloha_platforms" checkout --detach FETCH_HEAD
-fi
-
-ACTUAL_MU_COMMIT="$(git -C "${WORK}/mu_aloha_platforms" rev-parse HEAD)"
-if [ "${ACTUAL_MU_COMMIT}" != "${MU_ALOHA_COMMIT}" ]; then
-  echo "ERROR: mu_aloha_platforms HEAD (${ACTUAL_MU_COMMIT}) != pinned (${MU_ALOHA_COMMIT})" >&2
-  exit 1
-fi
-echo "Pinned mu_aloha_platforms at ${ACTUAL_MU_COMMIT}"
+WORK_DIR="${WORK}" \
+MU_ALOHA_REPO="${MU_ALOHA_REPO}" \
+MU_ALOHA_COMMIT="${MU_ALOHA_COMMIT}" \
+  bash "${SCRIPT_DIR}/init_mu_submodules.sh"
 
 if [ ! -d "${WORK}/clo_abl_edk2/QcomModulePkg" ] || \
    [ "$(git -C "${WORK}/clo_abl_edk2" rev-parse HEAD 2>/dev/null || true)" != "${CLO_ABL_COMMIT}" ]; then
@@ -110,7 +96,6 @@ fi
 echo "Pinned clo_abl_edk2 (${CLO_ABL_TAG}) at ${ACTUAL_CLO_COMMIT}"
 
 cd "${WORK}/mu_aloha_platforms"
-git config --global --add safe.directory '*'
 
 LOCK_FILE="${REPO_ROOT}/scripts/requirements.lock.txt"
 if [ -f "${LOCK_FILE}" ]; then

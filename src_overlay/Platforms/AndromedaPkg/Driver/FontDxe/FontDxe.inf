@@ -1,0 +1,36 @@
+## @file
+#  Open-source UEFI HII scaled bitmap font driver ("sysfont2x" .. "sysfont8x").
+#
+#  SPDX-License-Identifier: LicenseRef-PABL-FB-NonCommercial
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = FontDxe
+  FILE_GUID                      = 4f8b9c12-7a3e-4d56-9b21-6c4e8a10f3d5
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = FontDxeInitialize
+
+[Sources.common]
+  FontDxe.c
+  Edk2Ascii8x19.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  AndromedaPkg/AndromedaPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiHiiDatabaseProtocolGuid ## CONSUMES
+
+[Depex]
+  gEfiHiiDatabaseProtocolGuid

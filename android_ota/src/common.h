@@ -12,6 +12,9 @@ extern "C" {
 #define PABL_BOOT_META_OFFSET       0x007FF000ULL
 #define PABL_BOOT_PAYLOAD_OFFSET    0x00800000ULL
 #define PABL_BOOT_PAGE_SIZE         4096ULL
+#define PABL_BOOT_CMDLINE_OFFSET    44U
+#define PABL_BOOT_CMDLINE_SIZE      1536U
+#define PABL_MAX_BOOT_ALIASES       16U
 
 #define PABL_TRAILING_BOOT_MAGIC    0x54424150U /* 'PABT' */
 #define PABL_TRAILING_BOOT_VERSION  1U
@@ -138,6 +141,16 @@ extern "C" {
 #define PABL_RTC_MIN_TZ_OFFSET_SEC  (-43200)
 #define PABL_RTC_MAX_TZ_OFFSET_SEC  50400
 
+#define PABL_VER_MISC_OFFSET        0x2200ULL
+#define PABL_VER_MISC_MAGIC         0x56424150U /* 'PABV' */
+#define PABL_VER_MISC_VERSION       1U
+#define PABL_VER_FLAG_VALID         0x0001U
+#define PABL_VER_FLAG_RECOVERY      0x0002U
+#define PABL_VER_SLOT_NONE          0xFFU
+#define PABL_VER_STATE_CORRUPT      -1
+#define PABL_VER_STATE_EMPTY        0
+#define PABL_VER_STATE_VALID        1
+
 #define PABL_BYNAME_DIR_A           "/dev/block/by-name"
 #define PABL_BYNAME_DIR_B           "/dev/block/platform/soc/1d84000.ufshc/by-name"
 
@@ -148,6 +161,7 @@ extern "C" {
 #define SELINUX_CTX_LNK             "u:object_r:block_device:s0"
 #define SELINUX_CTX_UE_EXEC         "u:object_r:update_engine_exec:s0"
 #define SELINUX_CTX_SYS_LIB         "u:object_r:system_lib_file:s0"
+#define SELINUX_CTX_LOOP_BACKING    "u:object_r:media_rw_data_file:s0"
 
 typedef struct __attribute__((packed)) {
     uint32_t magic;
@@ -219,15 +233,22 @@ _Static_assert(sizeof(pabl_rtc_anchor_t) == 64, "pabl_rtc_anchor_t must be 64 by
 _Static_assert(offsetof(pabl_rtc_anchor_t, crc32) == 60, "pabl_rtc_anchor_t crc32 offset must be 60");
 #endif
 
-typedef struct {
-    char     name[36];
-    uint64_t first_lba;
-    uint64_t num_lbas;
-    char     selinux_ctx[96];
-    int      slot_hint; /* -1 = global, 0 = _a, 1 = _b */
-} pabl_gpt_hole_def_t;
+typedef struct __attribute__((packed)) {
+    uint32_t magic;
+    uint16_t struct_version;
+    uint16_t flags;
+    uint32_t ver_code;
+    uint8_t  boot_slot;
+    uint8_t  reserved0[3];
+    char     ver_name[32];
+    uint8_t  reserved[12];
+    uint32_t crc32;
+} pabl_boot_ver_stamp_t;
 
-#define PABL_MAX_GPT_HOLES 8
+#ifndef __cplusplus
+_Static_assert(sizeof(pabl_boot_ver_stamp_t) == 64, "pabl_boot_ver_stamp_t must be 64 bytes");
+_Static_assert(offsetof(pabl_boot_ver_stamp_t, crc32) == 60, "pabl_boot_ver_stamp_t crc32 offset must be 60");
+#endif
 
 /* crypto_util.c */
 uint32_t pabl_crc32_update(uint32_t prev_crc, const void *data, size_t len);
@@ -244,6 +265,19 @@ void pabl_sha256_update(pabl_sha256_ctx_t *ctx, const void *data, size_t len);
 void pabl_sha256_final(pabl_sha256_ctx_t *ctx, uint8_t hash[32]);
 void pabl_sha256_hex(const uint8_t hash[32], char out_hex[65]);
 int  pabl_sha256_fd(int fd, uint64_t offset, uint64_t len, uint8_t hash[32]);
+
+typedef struct {
+    uint64_t state[8];
+    uint64_t bitlen_lo;
+    uint64_t bitlen_hi;
+    uint8_t  data[128];
+    size_t   datalen;
+} pabl_sha512_ctx_t;
+
+void pabl_sha512_init(pabl_sha512_ctx_t *ctx);
+void pabl_sha512_update(pabl_sha512_ctx_t *ctx, const void *data, size_t len);
+void pabl_sha512_final(pabl_sha512_ctx_t *ctx, uint8_t hash[64]);
+void pabl_sha512_hex(const uint8_t hash[64], char out_hex[129]);
 
 /* trailing_boot_host.c */
 typedef struct {
@@ -273,6 +307,22 @@ int pabl_pack_lossless_trailing_boot(const uint8_t *front_buf, size_t front_len,
                                      const uint8_t *expected_pk_sha256,
                                      uint8_t out_reconstructed_sha256[32],
                                      char *err, size_t err_sz);
+typedef struct {
+    char   device_spec[64];
+    char   aliases[PABL_MAX_BOOT_ALIASES][64];
+    size_t alias_count;
+} pabl_boot_device_id_t;
+
+int pabl_extract_boot_cmdline_device(const uint8_t *buf, size_t size,
+                                     pabl_boot_device_id_t *out,
+                                     char *err, size_t err_sz);
+int pabl_extract_slot_pabl_device_fd(int fd, pabl_boot_device_id_t *out,
+                                     int *out_has_device,
+                                     char *err, size_t err_sz);
+int pabl_match_boot_device_id(const pabl_boot_device_id_t *img_id,
+                              const char *const *local_cands, size_t local_cnt,
+                              const char *installed_device_spec,
+                              char *err, size_t err_sz);
 int pabl_validate_front_pabl_buf(const uint8_t *buf, size_t size, uint64_t *out_pure_end,
                                  uint32_t *out_hdr_ver, char *err, size_t err_sz);
 int pabl_slot_hosts_pabl_fb_fd(int fd, uint64_t *out_front_end, int *out_had_trailing,
@@ -305,22 +355,10 @@ int pabl_write_rtc_anchor_fd(int fd, const pabl_rtc_anchor_t *anchor_in,
                              char *err, size_t err_sz);
 int pabl_clear_rtc_anchor_fd(int fd, char *err, size_t err_sz);
 
-/* lun4_gpt.c */
-int pabl_extract_sd_parent_name(const char *part_base, char *out_disk, size_t out_sz);
-size_t pabl_builtin_gpt_holes_for_device(const char *device_key,
-                                         pabl_gpt_hole_def_t *out,
-                                         size_t max_out);
-int pabl_parse_gpt_holes_spec(const char *spec,
-                              pabl_gpt_hole_def_t *out,
-                              size_t max_out,
-                              size_t *out_count,
-                              char *err,
-                              size_t err_sz);
-int pabl_validate_lun4_gpt_holes_fd(int fd, const char *dev_path,
-                                    const pabl_gpt_hole_def_t *holes, size_t hole_count,
-                                    uint64_t *out_disk_sz, char *err, size_t err_sz);
-int pabl_validate_lun4_gpt_fd(int fd, const char *dev_path, uint64_t *out_disk_sz,
-                              char *err, size_t err_sz);
+int pabl_read_boot_ver_stamp_fd(int fd, pabl_boot_ver_stamp_t *out_stamp, int *out_state,
+                                char *err, size_t err_sz);
+int pabl_write_boot_ver_stamp_fd(int fd, const pabl_boot_ver_stamp_t *stamp_in,
+                                 char *err, size_t err_sz);
 
 #ifdef __cplusplus
 }

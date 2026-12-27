@@ -38,12 +38,33 @@
     "wifi_only_no_imei": true,
     "boot_hw_wdog_guard": false
   },
+  "firmware_extract": {
+    "baseline_version": "ZUXOS_2.0.12.015_ST_260523",
+    "seed_asset": "sm8750-lenovo-tb522.tar.xz",
+    "uefi_elf_sha256": "499d4ff5b10faa4be1945b36098ddff07d382c1e163661832c00c871ab93b390",
+    "vendor_boot_sha256": "5f4539cdbe69f4b7fa92e9284ec7ae613cc1843b832ff2cca8f5fbfab2fc51f8",
+    "android_dtb_model": null,
+    "android_dtb_sha256": "14f2e36df32f59fbd879188c9c2672e58723219c416a2de99430eab1eb85c787",
+    "expected_raw_files_count": 69,
+    "dxe_guids": {
+      "BoardIdDxe": "8d157458-2e4a-4f80-9042-9f53b09b73de"
+    },
+    "patched_dxe_sha256": {
+      "SPMIDxe": "7c5c664e84a2b4ace7b137ca06b9f63bbc511f80dd28af7e7922f9d95e31fc90",
+      "PmicDxe": "aa2bda381c285ea6a3d5d4002475d7e3338f6838f1da0be6b2aa42da7d780c31",
+      "QcomChargerDxeLA": "3e09f9e9961f9b17116294d0bc2a3ba09dc028a9555e4e769c49438695498cf9",
+      "QcomWDogDxe": "e74a48ef27b624250351cae4fbebfc669492e5ab234d251731525f2408b8f8ce",
+      "UFSDxe": "38c4bf14f2cc42cc7bead21e91c726adad970038a393678eef0b688cfbd83803",
+      "UsbConfigDxe": "f8e186abd9f0e69b7cc2dd4afeed42e39cf95abe596747f581f361e819f6cedb",
+      "ClockDxe": "83481d2231192c76d3e7808d690800b3bcd6d023e38dfc5815d97f4709228f5f"
+    }
+  },
   "verify": {
     "expected_resolution": [3840, 2560],
     "smbios_tokens": ["Lenovo", "TB522FU"],
     "abl_product": "mojito",
     "banner_model": "TB522FU",
-    "local_extracted_dir": "extracted_tb522",
+    "local_extracted_dir": null,
     "omitted_dxe_guids": [
       "7942a7eb-b7d5-4e2e-b908-831e4de55b58"
     ],

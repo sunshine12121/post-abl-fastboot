@@ -697,27 +697,11 @@ FlushAsciiRun (IN EFI_IMAGE_OUTPUT *BltBuffer,
       NULL);
 }
 
-#define MAX_MENU_COLOR_SPANS 8
-
-typedef struct {
-  UINTN StartCp;
-  UINTN CpLen;
-  UINT32 StartRgb;
-  UINT32 EndRgb;
-} RESOLVED_MENU_COLOR_SPAN;
-
 typedef struct {
   UINTN StartCp;
   UINTN EndCp;
   UINT32 Cols;
 } RENDER_LINE_SPAN;
-
-STATIC BOOLEAN
-ColorsEqual (IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL A,
-             IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL B)
-{
-  return (A.Red == B.Red) && (A.Green == B.Green) && (A.Blue == B.Blue);
-}
 
 STATIC EFI_STATUS
 RenderUtf8Line (IN EFI_IMAGE_OUTPUT *BltBuffer,
@@ -734,8 +718,6 @@ RenderUtf8Line (IN EFI_IMAGE_OUTPUT *BltBuffer,
                 IN UINT32 ScreenH,
                 IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL DefaultFg,
                 IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgPixel,
-                IN CONST RESOLVED_MENU_COLOR_SPAN *Resolved,
-                IN UINTN ResolvedCount,
                 IN OUT CHAR16 *RunBuf,
                 IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL *CellBuf)
 {
@@ -743,65 +725,36 @@ RenderUtf8Line (IN EFI_IMAGE_OUTPUT *BltBuffer,
   UINT32 CurX = StartX;
   UINTN RunLen = 0U;
   UINT32 RunStartX = StartX;
-  EFI_GRAPHICS_OUTPUT_BLT_PIXEL RunFg = DefaultFg;
 
   for (CpIdx = StartCp; CpIdx < EndCp; CpIdx++) {
     UINT32 Cp = CodePoints[CpIdx];
-    EFI_GRAPHICS_OUTPUT_BLT_PIXEL CharFg = DefaultFg;
-    UINTN SpanIdx;
 
     if ((Cp == '\r') || (Cp == '\n')) {
       continue;
     }
 
-    for (SpanIdx = 0U; SpanIdx < ResolvedCount; SpanIdx++) {
-      if ((CpIdx >= Resolved[SpanIdx].StartCp) &&
-          (CpIdx < (Resolved[SpanIdx].StartCp + Resolved[SpanIdx].CpLen))) {
-        UINTN StartR = (Resolved[SpanIdx].StartRgb >> 16) & 0xFFU;
-        UINTN StartG = (Resolved[SpanIdx].StartRgb >> 8) & 0xFFU;
-        UINTN StartB = Resolved[SpanIdx].StartRgb & 0xFFU;
-        UINTN EndR = (Resolved[SpanIdx].EndRgb >> 16) & 0xFFU;
-        UINTN EndG = (Resolved[SpanIdx].EndRgb >> 8) & 0xFFU;
-        UINTN EndB = Resolved[SpanIdx].EndRgb & 0xFFU;
-        UINTN Denom = (Resolved[SpanIdx].CpLen > 1U) ? (Resolved[SpanIdx].CpLen - 1U) : 1U;
-        UINTN Step = CpIdx - Resolved[SpanIdx].StartCp;
-
-        CharFg.Red = (UINT8)((StartR * (Denom - Step) + EndR * Step + (Denom / 2U)) / Denom);
-        CharFg.Green = (UINT8)((StartG * (Denom - Step) + EndG * Step + (Denom / 2U)) / Denom);
-        CharFg.Blue = (UINT8)((StartB * (Denom - Step) + EndB * Step + (Denom / 2U)) / Denom);
-        CharFg.Reserved = 0x00;
-        break;
-      }
-    }
-
     if (Cp < 0x80U) {
-      if ((RunLen > 0U) && !ColorsEqual (RunFg, CharFg)) {
-        FlushAsciiRun (BltBuffer, FontDisplayInfo, RunFg, BgPixel,
-                       RunBuf, RunLen, RunStartX, RowY);
-        RunLen = 0U;
-      }
       if (RunLen == 0U) {
         RunStartX = CurX;
-        RunFg = CharFg;
       }
       RunBuf[RunLen++] = (CHAR16)Cp;
       CurX += HalfW;
     } else {
       if (RunLen > 0U) {
-        FlushAsciiRun (BltBuffer, FontDisplayInfo, RunFg, BgPixel,
+        FlushAsciiRun (BltBuffer, FontDisplayInfo, DefaultFg, BgPixel,
                        RunBuf, RunLen, RunStartX, RowY);
         RunLen = 0U;
       }
       if (CurX < ScreenW) {
         RenderCjkGlyph24ToCell (Cp, CurX, RowY, FullW, LineH,
-                                ScreenW, ScreenH, CharFg, BgPixel, CellBuf);
+                                ScreenW, ScreenH, DefaultFg, BgPixel, CellBuf);
       }
       CurX += FullW;
     }
   }
 
   if (RunLen > 0U) {
-    FlushAsciiRun (BltBuffer, FontDisplayInfo, RunFg, BgPixel,
+    FlushAsciiRun (BltBuffer, FontDisplayInfo, DefaultFg, BgPixel,
                    RunBuf, RunLen, RunStartX, RowY);
   }
 
@@ -809,26 +762,20 @@ RenderUtf8Line (IN EFI_IMAGE_OUTPUT *BltBuffer,
 }
 
 /**
-  Draw menu on the screen with optional per-character RGB color spans
+  Draw menu on the screen
   @param[in] TargetMenu      The message info.
-  @param[in] Spans           Optional array of substring color spans.
-  @param[in] SpanCount       Number of entries in Spans.
   @param[in, out] pHeight    The Pointer for increased height.
   @retval EFI_SUCCESS        The entry point is executed successfully.
   @retval other              Some error occurs when executing this entry point.
 **/
-STATIC EFI_STATUS
-DrawMenuInternal (MENU_MSG_INFO *TargetMenu,
-                  CONST MENU_COLOR_SPAN *Spans,
-                  UINTN SpanCount,
-                  UINT32 *pHeight)
+EFI_STATUS
+DrawMenu (MENU_MSG_INFO *TargetMenu, UINT32 *pHeight)
 {
   EFI_STATUS Status = EFI_SUCCESS;
   EFI_FONT_DISPLAY_INFO *FontDisplayInfo = NULL;
   EFI_IMAGE_OUTPUT *BltBuffer = NULL;
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL *CellBuf = NULL;
   UINT32 *CodePoints = NULL;
-  UINTN *CpByteStart = NULL;
   RENDER_LINE_SPAN *Lines = NULL;
   CHAR16 *RunBuf = NULL;
   UINT32 Height = GetResolutionHeight ();
@@ -847,8 +794,6 @@ DrawMenuInternal (MENU_MSG_INFO *TargetMenu,
   UINTN LineStart = 0U;
   UINT32 LineCols = 0U;
   BOOLEAN JustCommittedNewline = FALSE;
-  RESOLVED_MENU_COLOR_SPAN Resolved[MAX_MENU_COLOR_SPANS];
-  UINTN ResolvedCount = 0U;
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL DefaultFg;
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL BgPixel;
   UINTN i;
@@ -926,57 +871,22 @@ DrawMenuInternal (MENU_MSG_INFO *TargetMenu,
 
   MsgByteLen = AsciiStrnLenS (TargetMenu->Msg, sizeof (TargetMenu->Msg));
   CodePoints = AllocateZeroPool ((MsgByteLen + 1U) * sizeof (UINT32));
-  CpByteStart = AllocateZeroPool ((MsgByteLen + 1U) * sizeof (UINTN));
   Lines = AllocateZeroPool ((MsgByteLen + 2U) * sizeof (RENDER_LINE_SPAN));
   RunBuf = AllocateZeroPool ((MsgByteLen + 2U) * sizeof (CHAR16));
   CellBuf = AllocateZeroPool ((UINTN)FullW * (UINTN)LineH * sizeof (EFI_GRAPHICS_OUTPUT_BLT_PIXEL));
-  if ((CodePoints == NULL) || (CpByteStart == NULL) || (Lines == NULL) ||
+  if ((CodePoints == NULL) || (Lines == NULL) ||
       (RunBuf == NULL) || (CellBuf == NULL)) {
     Status = EFI_OUT_OF_RESOURCES;
     goto Exit;
   }
 
   while (BytePos < MsgByteLen) {
-    UINTN StartB = BytePos;
     UINT32 Cp = 0U;
     if (!DecodeUtf8Next (TargetMenu->Msg, &BytePos, MsgByteLen, &Cp)) {
       break;
     }
-    CpByteStart[CpCount] = StartB;
     CodePoints[CpCount] = Cp;
     CpCount++;
-  }
-  CpByteStart[CpCount] = MsgByteLen;
-
-  if ((Spans != NULL) && (SpanCount > 0U)) {
-    UINTN SpanIdx;
-    for (SpanIdx = 0U;
-         (SpanIdx < SpanCount) && (ResolvedCount < MAX_MENU_COLOR_SPANS);
-         SpanIdx++) {
-      if ((Spans[SpanIdx].Word != NULL) && (Spans[SpanIdx].Word[0] != '\0')) {
-        CONST CHAR8 *MatchPtr = AsciiStrStr (TargetMenu->Msg, Spans[SpanIdx].Word);
-        if (MatchPtr != NULL) {
-          UINTN StartByte = (UINTN)(MatchPtr - TargetMenu->Msg);
-          UINTN EndByte = StartByte + AsciiStrLen (Spans[SpanIdx].Word);
-          UINTN StartCp = 0U;
-          UINTN EndCp = 0U;
-          while ((StartCp < CpCount) && (CpByteStart[StartCp] < StartByte)) {
-            StartCp++;
-          }
-          EndCp = StartCp;
-          while ((EndCp < CpCount) && (CpByteStart[EndCp] < EndByte)) {
-            EndCp++;
-          }
-          if (EndCp > StartCp) {
-            Resolved[ResolvedCount].StartCp = StartCp;
-            Resolved[ResolvedCount].CpLen = EndCp - StartCp;
-            Resolved[ResolvedCount].StartRgb = Spans[SpanIdx].StartRgb;
-            Resolved[ResolvedCount].EndRgb = Spans[SpanIdx].EndRgb;
-            ResolvedCount++;
-          }
-        }
-      }
-    }
   }
 
   for (i = 0U; i < CpCount; i++) {
@@ -1044,7 +954,7 @@ DrawMenuInternal (MENU_MSG_INFO *TargetMenu,
                     Lines[i].StartCp, Lines[i].EndCp,
                     StartX, RowY, HalfW, FullW, LineH,
                     Width, Height, DefaultFg, BgPixel,
-                    Resolved, ResolvedCount, RunBuf, CellBuf);
+                    RunBuf, CellBuf);
   }
 
   if (pHeight != NULL) {
@@ -1061,9 +971,6 @@ Exit:
   if (Lines != NULL) {
     FreePool (Lines);
   }
-  if (CpByteStart != NULL) {
-    FreePool (CpByteStart);
-  }
   if (CodePoints != NULL) {
     FreePool (CodePoints);
   }
@@ -1074,62 +981,6 @@ Exit:
     FreePool (FontDisplayInfo);
   }
   return Status;
-}
-
-/**
-  Draw menu on the screen
-  @param[in] TargetMenu    The message info.
-  @param[in, out] pHeight  The Pointer for increased height.
-  @retval EFI_SUCCESS      The entry point is executed successfully.
-  @retval other            Some error occurs when executing this entry point.
-**/
-EFI_STATUS
-DrawMenu (MENU_MSG_INFO *TargetMenu, UINT32 *pHeight)
-{
-  return DrawMenuInternal (TargetMenu, NULL, 0, pHeight);
-}
-
-/**
-  Draw menu on the screen with multiple per-character RGB color spans
-  @param[in] TargetMenu    The message info.
-  @param[in] Spans         Array of substring color spans.
-  @param[in] SpanCount     Number of entries in Spans.
-  @param[in, out] pHeight  The Pointer for increased height.
-  @retval EFI_SUCCESS      The entry point is executed successfully.
-  @retval other            Some error occurs when executing this entry point.
-**/
-EFI_STATUS
-DrawMenuWithColorSpans (MENU_MSG_INFO *TargetMenu,
-                        CONST MENU_COLOR_SPAN *Spans,
-                        UINTN SpanCount,
-                        UINT32 *pHeight)
-{
-  return DrawMenuInternal (TargetMenu, Spans, SpanCount, pHeight);
-}
-
-/**
-  Draw menu on the screen with a per-character RGB gradient on HighlightWord
-  @param[in] TargetMenu      The message info.
-  @param[in] HighlightWord   Substring to overdraw with gradient.
-  @param[in] StartRgb        Start color in 0x00RRGGBB format.
-  @param[in] EndRgb          End color in 0x00RRGGBB format.
-  @param[in, out] pHeight    The Pointer for increased height.
-  @retval EFI_SUCCESS        The entry point is executed successfully.
-  @retval other              Some error occurs when executing this entry point.
-**/
-EFI_STATUS
-DrawMenuWithGradient (MENU_MSG_INFO *TargetMenu,
-                      CONST CHAR8 *HighlightWord,
-                      UINT32 StartRgb,
-                      UINT32 EndRgb,
-                      UINT32 *pHeight)
-{
-  MENU_COLOR_SPAN Span;
-
-  Span.Word = HighlightWord;
-  Span.StartRgb = StartRgb;
-  Span.EndRgb = EndRgb;
-  return DrawMenuInternal (TargetMenu, &Span, 1, pHeight);
 }
 
 /**
@@ -1363,7 +1214,7 @@ DrawCenteredBootBanner (IN CONST CHAR8 *Msg,
                              Lines[i].StartCp, Lines[i].EndCp, BltX, RowY,
                              HalfW, FullW, LineH, Width, Height,
                              mColors[FgColor], mColors[BgColor],
-                             NULL, 0U, RunBuf, CellBuf);
+                             RunBuf, CellBuf);
     if (EFI_ERROR (Status)) {
       break;
     }

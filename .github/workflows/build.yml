@@ -19,7 +19,7 @@ on:
         required: false
         default: ""
       include_all_devices:
-        description: "Include non-release verification profiles (e.g. sm8750/nubia-rm10) when devices is blank"
+        description: "Include non-release verification profiles (generate_update_json=false) when devices is blank"
         type: boolean
         required: false
         default: false
@@ -57,6 +57,9 @@ jobs:
       contents: read
     outputs:
       matrix: ${{ steps.meta.outputs.matrix }}
+      has_targets: ${{ steps.meta.outputs.has_targets }}
+      seed_repo: ${{ steps.meta.outputs.seed_repo }}
+      seed_tag: ${{ steps.meta.outputs.seed_tag }}
       build_date: ${{ steps.meta.outputs.build_date }}
       build_timestamp: ${{ steps.meta.outputs.build_timestamp }}
       version_name: ${{ steps.meta.outputs.version_name }}
@@ -72,6 +75,11 @@ jobs:
         env:
           INPUT_DEVICES: ${{ inputs.devices }}
           INPUT_INCLUDE_ALL: ${{ inputs.include_all_devices }}
+          INPUT_CREATE_RELEASE: ${{ inputs.create_draft_release }}
+          HAS_SEED_TOKEN: ${{ secrets.FW_SEED_GH_TOKEN != '' }}
+          SEED_REPO_VAR: ${{ vars.FW_SEED_REPO }}
+          SEED_TAG_VAR: ${{ vars.FW_SEED_TAG }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -86,6 +94,11 @@ jobs:
 
           raw_devices = os.environ.get("INPUT_DEVICES", "").strip()
           include_all = os.environ.get("INPUT_INCLUDE_ALL", "false").lower() == "true"
+          create_release = os.environ.get("INPUT_CREATE_RELEASE", "false").lower() == "true"
+          has_seed_token = os.environ.get("HAS_SEED_TOKEN", "false").lower() == "true"
+          repo_owner = os.environ.get("REPO_OWNER", "WASDDestroy").strip()
+          seed_repo = os.environ.get("SEED_REPO_VAR", "").strip() or f"{repo_owner}/post-abl-fastboot-seeds"
+          seed_tag = os.environ.get("SEED_TAG_VAR", "").strip() or "seeds-v1"
 
           if raw_devices:
               specs = []
@@ -107,32 +120,96 @@ jobs:
               raise SystemExit("ERROR: resolved target device matrix is empty")
 
           matrix = []
+          skipped_seed_specs = []
           for spec in specs:
               cfg = device_config.load_device_spec(spec)
+              ext = cfg.get("firmware_extract") or {}
+              overlay_bin_dir = (
+                  Path("src_overlay")
+                  / "Platforms"
+                  / cfg["package"]
+                  / "Device"
+                  / cfg["device"]
+                  / "Binaries"
+              )
+              needs_seed = bool(ext) and not overlay_bin_dir.is_dir()
+              seed_asset = ext.get("seed_asset") or f"{cfg['soc']}-{cfg['device']}.tar.xz"
+              if needs_seed and not has_seed_token:
+                  skipped_seed_specs.append(spec)
+                  continue
               matrix.append({
                   "spec": spec,
                   "soc": cfg["soc"],
                   "device": cfg["device"],
                   "slug": f"{cfg['soc']}-{cfg['device']}",
                   "product_tag": cfg["product_tag"],
+                  "needs_seed": needs_seed,
+                  "seed_asset": seed_asset if needs_seed else "",
+                  "baseline_version": str(ext.get("baseline_version") or ""),
               })
+
+          if skipped_seed_specs:
+              if create_release or bool(raw_devices):
+                  raise SystemExit(
+                      f"ERROR: Target device(s) {skipped_seed_specs} require private firmware seed bundles "
+                      f"from '{seed_repo}' (release tag '{seed_tag}'), but Actions secret 'FW_SEED_GH_TOKEN' "
+                      f"is not configured.\n"
+                      f"Create a Fine-grained PAT with 'Contents: Read-only' permission on '{seed_repo}' "
+                      f"and save it as repository secret 'FW_SEED_GH_TOKEN' (or set create_draft_release=false "
+                      f"with blank devices on forks to build open-source components only)."
+                  )
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              msg = (
+                  f"Skipped seed-backed device target(s) `{', '.join(skipped_seed_specs)}` because "
+                  f"`FW_SEED_GH_TOKEN` is not configured (`seed_repo={seed_repo}`, `seed_tag={seed_tag}`)."
+              )
+              print("NOTICE:", msg)
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as sf:
+                      sf.write(f"### Firmware Seed Notice\n\n- {msg}\n")
 
           now = datetime.now(timezone.utc)
           version_name = Path("VERSION").read_text(encoding="utf-8").strip()
+          has_targets = "true" if matrix else "false"
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"matrix={json.dumps(matrix, separators=(',', ':'))}\n")
+              out.write(f"has_targets={has_targets}\n")
+              out.write(f"seed_repo={seed_repo}\n")
+              out.write(f"seed_tag={seed_tag}\n")
               out.write(f"build_date={now.strftime('%Y%m%d')}\n")
               out.write(f"build_timestamp={now.strftime('%Y-%m-%dT%H:%M:%SZ')}\n")
               out.write(f"version_name={version_name}\n")
 
           print("Resolved matrix:", json.dumps(matrix, indent=2))
+          print(f"Seed repository: {seed_repo}@{seed_tag} (token_configured={has_seed_token})")
           print("Version:", version_name)
           PY
+
+      - name: Check pinned mu_aloha_platforms + key submodules cache
+        id: mu-submods-cache
+        if: steps.meta.outputs.has_targets == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.WORK_DIR }}/mu_aloha_platforms
+          key: mu-aloha-submods-${{ env.MU_ALOHA_COMMIT }}-${{ hashFiles('scripts/init_mu_submodules.sh') }}
+          lookup-only: true
+
+      - name: Provision clean mu_aloha_platforms + shallow key submodules
+        if: steps.meta.outputs.has_targets == 'true' && steps.mu-submods-cache.outputs.cache-hit != 'true'
+        run: bash scripts/init_mu_submodules.sh
+
+      - name: Save clean mu_aloha_platforms + key submodules cache
+        if: steps.meta.outputs.has_targets == 'true' && steps.mu-submods-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.WORK_DIR }}/mu_aloha_platforms
+          key: mu-aloha-submods-${{ env.MU_ALOHA_COMMIT }}-${{ hashFiles('scripts/init_mu_submodules.sh') }}
 
   build:
     name: Build & Verify ${{ matrix.target.spec }}
     needs: [prepare]
+    if: needs.prepare.outputs.has_targets == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -143,7 +220,7 @@ jobs:
         target: ${{ fromJSON(needs.prepare.outputs.matrix) }}
 
     steps:
-      - name: Free disk space on runne
+      - name: Free disk space on runner
         run: |
           df -h
           sudo rm -rf \
@@ -184,6 +261,7 @@ jobs:
             rsync \
             curl \
             git \
+            xz-utils \
             ca-certificates \
             fonts-droid-fallback \
             libfreetype6
@@ -197,6 +275,12 @@ jobs:
           test -f /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf
           ldconfig -p | grep -q "libfreetype.so.6"
           python3.11 --version
+
+      - name: Restore pinned mu_aloha_platforms + key submodules cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.WORK_DIR }}/mu_aloha_platforms
+          key: mu-aloha-submods-${{ env.MU_ALOHA_COMMIT }}-${{ hashFiles('scripts/init_mu_submodules.sh') }}
 
       - name: Cache CLO ABL EDK2 baseline
         uses: actions/cache@v4
@@ -220,6 +304,44 @@ jobs:
 
       - name: Setup pinned upstream repositories and Python venv
         run: bash scripts/setup_wsl_env.sh
+
+      - name: Fetch firmware seed & extract DXE (${{ matrix.target.spec }})
+        if: matrix.target.needs_seed == true
+        env:
+          GH_TOKEN: ${{ secrets.FW_SEED_GH_TOKEN }}
+          SEED_REPO: ${{ needs.prepare.outputs.seed_repo }}
+          SEED_TAG: ${{ needs.prepare.outputs.seed_tag }}
+          SEED_ASSET: ${{ matrix.target.seed_asset }}
+          SEED_PASSPHRASE: ${{ secrets.FW_SEED_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          SEED_TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${SEED_TMP_DIR}"' EXIT
+          SEED_PATH="${SEED_TMP_DIR}/${SEED_ASSET}"
+          echo "Downloading firmware seed '${SEED_ASSET}' from ${SEED_REPO}@${SEED_TAG}..."
+          if gh release download "${SEED_TAG}" \
+            --repo "${SEED_REPO}" \
+            --pattern "${SEED_ASSET}" \
+            --dir "${SEED_TMP_DIR}"; then
+            :
+          elif [[ -n "${SEED_PASSPHRASE:-}" ]] && gh release download "${SEED_TAG}" \
+            --repo "${SEED_REPO}" \
+            --pattern "${SEED_ASSET}.enc" \
+            --dir "${SEED_TMP_DIR}"; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -pass env:SEED_PASSPHRASE \
+              -in "${SEED_PATH}.enc" \
+              -out "${SEED_PATH}"
+            rm -f "${SEED_PATH}.enc"
+          else
+            echo "ERROR: Failed to download '${SEED_ASSET}' from private release ${SEED_REPO}@${SEED_TAG}." >&2
+            echo "       Verify secret FW_SEED_GH_TOKEN has Contents: Read-only access to ${SEED_REPO}." >&2
+            exit 1
+          fi
+          test -s "${SEED_PATH}"
+          python3 scripts/extract_dxe.py \
+            --device "${{ matrix.target.spec }}" \
+            --firmware "${SEED_PATH}"
 
       - name: Clean build ${{ matrix.target.spec }} image
         env:
@@ -423,10 +545,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag_name }}
+          TAG_INPUT: ${{ inputs.tag_name }}
           VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
         run: |
           set -euo pipefail
           mkdir -p release_artifacts
+
+          CHANGELOG_FILE=""
+          CHANGELOG_URL=""
+          if [ -n "${TAG_INPUT}" ] && [[ "${TAG}" != */* ]] && [ -f "docs/changelog/${TAG}.md" ]; then
+            CHANGELOG_FILE="docs/changelog/${TAG}.md"
+            CHANGELOG_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${TAG}/docs/changelog/${TAG}.md"
+            echo "Found matching changelog: ${CHANGELOG_FILE}"
+          elif [ -n "${TAG_INPUT}" ]; then
+            echo "No matching changelog file found at docs/changelog/${TAG}.md; using default README fallback."
+          else
+            echo "Auto-generated tag (${TAG}); skipping changelog lookup."
+          fi
 
           DEVICE_ENTRIES=()
           DEFAULT_DEVICE=""
@@ -474,6 +609,9 @@ jobs:
             if [ -n "${DEFAULT_DEVICE}" ]; then
               UPDATE_CMD+=(--default-device "${DEFAULT_DEVICE}")
             fi
+            if [ -n "${CHANGELOG_URL}" ]; then
+              UPDATE_CMD+=(--changelog-url "${CHANGELOG_URL}")
+            fi
             "${UPDATE_CMD[@]}"
             HAS_UPDATE_JSON=1
           fi
@@ -483,6 +621,12 @@ jobs:
 
           COMMIT_SUBJECT="$(git log -1 --format='%s' "${GITHUB_SHA}")"
           {
+            if [ -n "${CHANGELOG_FILE}" ]; then
+              cat "${CHANGELOG_FILE}"
+              echo ""
+              echo "---"
+              echo ""
+            fi
             echo "## Automated CI Build (${TAG})"
             echo ""
             echo "- Version: \`${VERSION_NAME}\`"
@@ -507,7 +651,7 @@ jobs:
               echo "${line}"
             done
             if [ "${HAS_GPT_TOOL}" -eq 1 ]; then
-              echo "- \`gpt_tool.py\`: Standalone Python 3 tool to inspect, verify, repair CRCs, and patch stock LUN4 GPT4 into unified 3-hole layout"
+              echo "- \`gpt_tool.py\`: Standalone Python 3 tool to inspect, verify, repair CRCs, and patch stock LUN4 GPT4 into zero-hole renamed NO_AVB layout (\`xbmeta_a\` / \`qvmfw_a\` / \`qvmfw_b\`)"
             fi
             echo "- \`SHA256SUMS.txt\`: Top-level SHA-256 checksums"
             echo ""

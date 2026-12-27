@@ -226,12 +226,6 @@ typedef struct {
   UINT32 LastMenuType;
 } OPTION_MENU_INFO;
 
-typedef struct {
-  CONST CHAR8 *Word;
-  UINT32 StartRgb;
-  UINT32 EndRgb;
-} MENU_COLOR_SPAN;
-
 VOID
 SetMenuMsgInfo (MENU_MSG_INFO *MenuMsgInfo,
                 CHAR8 *Msg,
@@ -243,17 +237,6 @@ SetMenuMsgInfo (MENU_MSG_INFO *MenuMsgInfo,
                 UINT32 Action);
 EFI_STATUS
 DrawMenu (MENU_MSG_INFO *TargetMenu, UINT32 *Height);
-EFI_STATUS
-DrawMenuWithColorSpans (MENU_MSG_INFO *TargetMenu,
-                        CONST MENU_COLOR_SPAN *Spans,
-                        UINTN SpanCount,
-                        UINT32 *Height);
-EFI_STATUS
-DrawMenuWithGradient (MENU_MSG_INFO *TargetMenu,
-                      CONST CHAR8 *HighlightWord,
-                      UINT32 StartRgb,
-                      UINT32 EndRgb,
-                      UINT32 *Height);
 EFI_STATUS
 DrawCenteredBootBanner (IN CONST CHAR8 *Msg,
                         IN UINT32 ScaleFactorType,

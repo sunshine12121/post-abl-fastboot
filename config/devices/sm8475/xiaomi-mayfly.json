@@ -42,6 +42,26 @@
     "supports_no_avb": false,
     "has_dataext": false
   },
+  "firmware_extract": {
+    "baseline_version": "FACTORY-MAYFLY-22.06.22_12.0",
+    "seed_asset": "sm8475-xiaomi-mayfly.tar.xz",
+    "uefi_elf_sha256": "1e53064a33b9e727f4f7aa87f672be192c6ed9be6d31fed1badd05b3d78925af",
+    "vendor_boot_sha256": "a9f82def383959a25b178134eb242186ef994196ac2d5cd4677e25f22fd0ed81",
+    "android_dtb_model": "Qualcomm Technologies, Inc. Cape SoC",
+    "android_dtb_sha256": "f43e5e27b005f76f7b08623bc0c5ab936795f5322d328ecd3546c152dfd08f0b",
+    "expected_raw_files_count": 50,
+    "dxe_guids": {},
+    "patched_dxe_sha256": {
+      "ClockDxe": "6c78405ea37a036af391f82531140ae325cf95a885f0bfe09f8eaaa6ed5fd8c5",
+      "SPMIDxe": "b1771a2383457eb2cb15233cc8e75f69de47058a78de85f56a3c4af8f8f9ae7a",
+      "QcomWDogDxe": "84027058b9a9b14dbb6bd78c1c512f5b28abccf828aeeba75c7e9dc415c3f259",
+      "UFSDxe": "9c965818f93f2743eab663532475ac0c2d01084d1c078262a051d5015da83c3d",
+      "TzDxeLA": "f5349da44bc7b558de6a5e1833f7d9386b603b77bc38050fd3f0c8043ee1effa",
+      "UsbConfigDxe": "1811e38e68e70b4d9894dad36717abbe1592aec09d4b77b8bf06045b3e9d441e",
+      "PmicDxe": "84e7cc5d93e02ef862ec1bab25e685fad8b07544aac1b197dbd16d483597d3b5",
+      "QcomChargerDxeLA": "97dc9d2c141de3c37f25dd371f585f68d4ca01a63725a646b3fcbc16eaf29910"
+    }
+  },
   "verify": {
     "expected_resolution": [1080, 2400],
     "smbios_tokens": ["Xiaomi", "Xiaomi 12S", "mayfly"],
@@ -54,7 +74,7 @@
       "1c04f529-0612-4319-9315-b2e75c16810a"
     ],
     "required_dxe_guids": {
-      "FontDxe": "ed15ffd5-bc96-4107-9118-95366600188e",
+      "FontDxe": "4f8b9c12-7a3e-4d56-9b21-6c4e8a10f3d5",
       "PmicDxe": "5776232e-082d-4b75-9a0e-fe1d13f7a5d9",
       "QcomChargerDxeLA": "4bce7f36-428e-4393-99e3-7e0844404dba"
     },

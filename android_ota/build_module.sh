@@ -122,17 +122,32 @@ echo "[2/5] Building libpabl_ue_hook.so (AArch64)..."
     -lbinder_ndk -ldl -llog \
     -o "$STAGE_DIR/lib64/libpabl_ue_hook.so"
 
+PABLD_SRCS=(
+    "$SCRIPT_DIR/src/pabld.c"
+    "$SCRIPT_DIR/src/pabld_util.c"
+    "$SCRIPT_DIR/src/pabld_config.c"
+    "$SCRIPT_DIR/src/pabld_baseline.c"
+    "$SCRIPT_DIR/src/pabld_misc_ops.c"
+    "$SCRIPT_DIR/src/pabld_ota.c"
+    "$SCRIPT_DIR/src/pabld_daemon.c"
+    "$SCRIPT_DIR/src/pabld_status_cli.c"
+    "$SCRIPT_DIR/src/pabld_plugin_cli.c"
+    "$SCRIPT_DIR/src/plugin_mgr.c"
+    "$SCRIPT_DIR/src/plugin_zip.c"
+    "$SCRIPT_DIR/src/event_bus.c"
+    "$SCRIPT_DIR/src/http_fetch.c"
+    "$SCRIPT_DIR/src/trailing_boot_host.c"
+    "$SCRIPT_DIR/src/misc_hint.c"
+    "$SCRIPT_DIR/src/crypto_util.c"
+    "$SCRIPT_DIR/src/gpt_migrate.c"
+    "$SCRIPT_DIR/src/noavb_vbh_capture.c"
+    "$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Library/avb/NoAvbStockVbhRecord.c"
+)
+
 echo "[3/5] Building pabld (AArch64)..."
-"$CC" "${COMMON_CFLAGS[@]}" "${COMMON_LDFLAGS[@]}" -pthread \
-    "$SCRIPT_DIR/src/pabld.c" \
-    "$SCRIPT_DIR/src/plugin_mgr.c" \
-    "$SCRIPT_DIR/src/plugin_zip.c" \
-    "$SCRIPT_DIR/src/event_bus.c" \
-    "$SCRIPT_DIR/src/http_fetch.c" \
-    "$SCRIPT_DIR/src/trailing_boot_host.c" \
-    "$SCRIPT_DIR/src/misc_hint.c" \
-    "$SCRIPT_DIR/src/crypto_util.c" \
-    "$SCRIPT_DIR/src/lun4_gpt.c" \
+"$CC" "${COMMON_CFLAGS[@]}" "${COMMON_LDFLAGS[@]}" -DPABL_HOST_BUILD=1 -pthread \
+    "${PABLD_SRCS[@]}" \
+    -I"$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Include" \
     -ldl -lz \
     -o "$STAGE_DIR/bin/pabld"
 
@@ -155,11 +170,58 @@ clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
     -lz \
     -o "$BUILD_DIR/test_flash_pabl"
 clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
-    "$SCRIPT_DIR/src/test_lun4_gpt.c" \
-    "$SCRIPT_DIR/src/lun4_gpt.c" \
-    -o "$BUILD_DIR/test_lun4_gpt"
+    "$SCRIPT_DIR/src/test_gpt_migrate.c" \
+    "$SCRIPT_DIR/src/gpt_migrate.c" \
+    "$SCRIPT_DIR/src/pabld_util.c" \
+    "$SCRIPT_DIR/src/crypto_util.c" \
+    -o "$BUILD_DIR/test_gpt_migrate"
+clang -O2 -Wall -Wextra -Werror -DPABL_HOST_BUILD=1 -I"$SCRIPT_DIR/src" \
+    -I"$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Include" \
+    "$SCRIPT_DIR/src/test_noavb_vbh_capture.c" \
+    "$SCRIPT_DIR/src/noavb_vbh_capture.c" \
+    "$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Library/avb/NoAvbStockVbhRecord.c" \
+    "$SCRIPT_DIR/src/crypto_util.c" \
+    -o "$BUILD_DIR/test_noavb_vbh_capture"
 clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
-    "$SCRIPT_DIR/src/pabld.c" \
+    "$SCRIPT_DIR/src/test_pabld_util.c" \
+    "$SCRIPT_DIR/src/pabld_util.c" \
+    "$SCRIPT_DIR/src/crypto_util.c" \
+    -o "$BUILD_DIR/test_pabld_util"
+clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
+    "$SCRIPT_DIR/src/test_pabld_config.c" \
+    "$SCRIPT_DIR/src/pabld_config.c" \
+    "$SCRIPT_DIR/src/pabld_util.c" \
+    "$SCRIPT_DIR/src/plugin_mgr.c" \
+    "$SCRIPT_DIR/src/event_bus.c" \
+    "$SCRIPT_DIR/src/crypto_util.c" \
+    -pthread \
+    -o "$BUILD_DIR/test_pabld_config"
+clang -O2 -Wall -Wextra -Werror -DPABL_HOST_BUILD=1 -I"$SCRIPT_DIR/src" \
+    -I"$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Include" \
+    "$SCRIPT_DIR/src/test_pabld_baseline.c" \
+    "$SCRIPT_DIR/src/pabld_baseline.c" \
+    "$SCRIPT_DIR/src/pabld_misc_ops.c" \
+    "$SCRIPT_DIR/src/pabld_config.c" \
+    "$SCRIPT_DIR/src/pabld_util.c" \
+    "$SCRIPT_DIR/src/plugin_mgr.c" \
+    "$SCRIPT_DIR/src/event_bus.c" \
+    "$SCRIPT_DIR/src/http_fetch.c" \
+    "$SCRIPT_DIR/src/misc_hint.c" \
+    "$SCRIPT_DIR/src/trailing_boot_host.c" \
+    "$SCRIPT_DIR/src/crypto_util.c" \
+    "$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Library/avb/NoAvbStockVbhRecord.c" \
+    -pthread -ldl -lz \
+    -o "$BUILD_DIR/test_pabld_baseline"
+clang -O2 -Wall -Wextra -Werror -DPABL_HOST_BUILD=1 -I"$SCRIPT_DIR/src" \
+    -I"$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Include" \
+    "$SCRIPT_DIR/src/test_pabld_daemon_ota.c" \
+    "$SCRIPT_DIR/src/pabld_daemon.c" \
+    "$SCRIPT_DIR/src/pabld_ota.c" \
+    "$SCRIPT_DIR/src/pabld_plugin_cli.c" \
+    "$SCRIPT_DIR/src/pabld_misc_ops.c" \
+    "$SCRIPT_DIR/src/pabld_baseline.c" \
+    "$SCRIPT_DIR/src/pabld_config.c" \
+    "$SCRIPT_DIR/src/pabld_util.c" \
     "$SCRIPT_DIR/src/plugin_mgr.c" \
     "$SCRIPT_DIR/src/plugin_zip.c" \
     "$SCRIPT_DIR/src/event_bus.c" \
@@ -167,12 +229,45 @@ clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
     "$SCRIPT_DIR/src/trailing_boot_host.c" \
     "$SCRIPT_DIR/src/misc_hint.c" \
     "$SCRIPT_DIR/src/crypto_util.c" \
-    "$SCRIPT_DIR/src/lun4_gpt.c" \
+    "$SCRIPT_DIR/src/gpt_migrate.c" \
+    "$SCRIPT_DIR/src/noavb_vbh_capture.c" \
+    "$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Library/avb/NoAvbStockVbhRecord.c" \
+    -pthread -ldl -lz \
+    -o "$BUILD_DIR/test_pabld_daemon_ota"
+clang -O2 -Wall -Wextra -Werror -DPABL_HOST_BUILD=1 -I"$SCRIPT_DIR/src" \
+    -I"$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Include" \
+    "$SCRIPT_DIR/src/test_pabld_misc_cli.c" \
+    "$SCRIPT_DIR/src/pabld_status_cli.c" \
+    "$SCRIPT_DIR/src/pabld_plugin_cli.c" \
+    "$SCRIPT_DIR/src/pabld_misc_ops.c" \
+    "$SCRIPT_DIR/src/pabld_baseline.c" \
+    "$SCRIPT_DIR/src/pabld_config.c" \
+    "$SCRIPT_DIR/src/pabld_util.c" \
+    "$SCRIPT_DIR/src/plugin_mgr.c" \
+    "$SCRIPT_DIR/src/plugin_zip.c" \
+    "$SCRIPT_DIR/src/event_bus.c" \
+    "$SCRIPT_DIR/src/http_fetch.c" \
+    "$SCRIPT_DIR/src/trailing_boot_host.c" \
+    "$SCRIPT_DIR/src/misc_hint.c" \
+    "$SCRIPT_DIR/src/crypto_util.c" \
+    "$SCRIPT_DIR/src/gpt_migrate.c" \
+    "$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Library/avb/NoAvbStockVbhRecord.c" \
+    -pthread -ldl -lz \
+    -o "$BUILD_DIR/test_pabld_misc_cli"
+clang -O2 -Wall -Wextra -Werror -DPABL_HOST_BUILD=1 -I"$SCRIPT_DIR/src" \
+    "${PABLD_SRCS[@]}" \
+    -I"$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Include" \
     -pthread -ldl -lz \
     -o "$BUILD_DIR/pabld_host"
 "$BUILD_DIR/test_misc_hint"
 "$BUILD_DIR/test_flash_pabl"
-"$BUILD_DIR/test_lun4_gpt"
+"$BUILD_DIR/test_gpt_migrate"
+"$BUILD_DIR/test_noavb_vbh_capture"
+"$BUILD_DIR/test_pabld_util"
+"$BUILD_DIR/test_pabld_config"
+"$BUILD_DIR/test_pabld_baseline"
+"$BUILD_DIR/test_pabld_daemon_ota"
+"$BUILD_DIR/test_pabld_misc_cli"
 python3 - "$BUILD_DIR/pabld_host" "$STAGE_DIR/webroot" "$STAGE_DIR" "$SCRIPT_DIR" <<'PY'
 import base64
 import glob
@@ -195,6 +290,161 @@ pabld_host, webroot, stage_dir, script_dir = sys.argv[1], sys.argv[2], sys.argv[
 with tempfile.TemporaryDirectory() as td:
     cfg = os.path.join(td, "config.conf")
     missing_cfg = os.path.join(td, "nonexistent.conf")
+
+    # Static AVB VBH baseline generator: version metadata is required and
+    # rendered into the firmware header; malformed values must be rejected.
+    import importlib.util
+    vbh_gen_path = os.path.join(os.path.dirname(script_dir), "scripts", "gen_noavb_vbh_header.py")
+    vspec = importlib.util.spec_from_file_location("pabl_test_vbh_gen", vbh_gen_path)
+    vgen = importlib.util.module_from_spec(vspec)
+    vspec.loader.exec_module(vgen)
+    with open(os.path.join(os.path.dirname(script_dir), "config", "devices", "sm8750", "xiaomi-dada.json"),
+              encoding="utf-8") as vf:
+        vcfg = json.load(vf)
+    vb = vgen.load_baseline(vcfg)
+    assert vb[0] == 18496 and vb[1].hex() == "9f19a3374426126239c565ceccf1bd496bb572832c4c5bc187f4860f68930ad4", vb
+    assert vb[2] == 245760 and vb[3] == 2475, vb
+    vh = vgen.render_header(vb)
+    assert "#define PABL_NO_AVB_STOCK_VBH_ENABLED 1" in vh, vh
+    assert "#define PABL_NO_AVB_STOCK_VBH_OS_VERSION 245760U" in vh, vh
+    assert "#define PABL_NO_AVB_STOCK_VBH_SECURITY_PATCH 2475U" in vh, vh
+    for badkey, badval in (("os_version", None), ("security_patch", None),
+                           ("os_version", True), ("security_patch", 0), ("os_version", 0x100000000)):
+        vbad = json.loads(json.dumps(vcfg))
+        if badval is None:
+            del vbad["no_avb_vbh"][badkey]
+        else:
+            vbad["no_avb_vbh"][badkey] = badval
+        try:
+            vgen.load_baseline(vbad)
+            raise AssertionError(f"generator accepted invalid {badkey}={badval!r}")
+        except ValueError:
+            pass
+
+    # capture-vbh manual entry point rejects incomplete command lines before
+    # touching any device/config path; full successful capture is covered by
+    # the capture-unit tests below and on-device integration.
+    cv_usage = subprocess.run([pabld_host, "capture-vbh", "--slot", "a", "--vbmeta", "vbmeta.img"],
+                              capture_output=True, text=True)
+    assert cv_usage.returncode == 2 and "--boot" in cv_usage.stderr, cv_usage.stderr
+    cv_badopt = subprocess.run([pabld_host, "capture-vbh", "--bogus", "x"],
+                               capture_output=True, text=True)
+    assert cv_badopt.returncode == 2 and "unknown option" in cv_badopt.stderr, cv_badopt.stderr
+    cv_missing = subprocess.run([pabld_host, "capture-vbh", "--slot"],
+                                capture_output=True, text=True)
+    assert cv_missing.returncode == 2 and "missing value" in cv_missing.stderr, cv_missing.stderr
+
+    # End-to-end AOSP libavb CLI integration: compute-vbh, sync-vbh (with TWRP
+    # stock/ override reconciliation), and dual-slot capture-vbh into PVH2 misc+0x3000.
+    import struct as _st
+    def _mk_avb0(pk: bytes, descs: bytes = b"", alg: int = 2, flags: int = 0) -> bytes:
+        hdr = bytearray(256)
+        hdr[0:4] = b"AVB0"
+        _st.pack_into(">II", hdr, 4, 1, 2)
+        pad_d = (8 - (len(descs) % 8)) % 8
+        descs_p = descs + (b"\x00" * pad_d)
+        pk_off = len(descs_p)
+        aux_raw = descs_p + pk
+        aux_sz = ((len(aux_raw) + 63) // 64) * 64
+        aux = bytearray(aux_raw.ljust(aux_sz, b"\x00"))
+        auth_sz = 64 if alg else 0
+        _st.pack_into(">QQI", hdr, 12, auth_sz, aux_sz, alg)
+        _st.pack_into(">QQQQ", hdr, 32, 0, 32 if alg else 0, 32, 0)
+        _st.pack_into(">QQ", hdr, 64, pk_off, len(pk))
+        _st.pack_into(">QQ", hdr, 96, 0, len(descs_p))
+        _st.pack_into(">I", hdr, 120, flags)
+        auth = bytearray(auth_sz)
+        if alg:
+            auth[0:32] = hashlib.sha256(bytes(hdr) + bytes(aux)).digest()
+        return bytes(hdr) + bytes(auth) + bytes(aux)
+
+    def _mk_chain_desc(part_name: str, pk: bytes, rslot: int) -> bytes:
+        nb = part_name.encode("ascii")
+        body = _st.pack(">IIII", rslot, len(nb), len(pk), 0) + (b"\x00" * 60) + nb + pk
+        pad = (8 - ((16 + len(body)) % 8)) % 8
+        body_p = body + (b"\x00" * pad)
+        return _st.pack(">QQ", 4, len(body_p)) + body_p
+
+    def _mk_prop_desc(k: str, v: str) -> bytes:
+        kb, vb = k.encode("ascii"), v.encode("ascii")
+        body = _st.pack(">QQ", len(kb), len(vb)) + kb + b"\x00" + vb + b"\x00"
+        pad = (8 - ((16 + len(body)) % 8)) % 8
+        body_p = body + (b"\x00" * pad)
+        return _st.pack(">QQ", 0, len(body_p)) + body_p
+
+    def _wrap_footer(payload_prefix: bytes, avb0: bytes, total_sz: int = 131072) -> bytes:
+        img = bytearray(total_sz)
+        img[:len(payload_prefix)] = payload_prefix
+        vb_off = 65536
+        img[vb_off:vb_off + len(avb0)] = avb0
+        ftr = bytearray(64)
+        ftr[0:4] = b"AVBf"
+        _st.pack_into(">IIQQQ", ftr, 4, 1, 0, vb_off, vb_off, len(avb0))
+        img[total_sz - 64:] = ftr
+        return bytes(img)
+
+    vbh_pdir = os.path.join(td, "vbh_parts")
+    vbh_sdir = os.path.join(td, "vbh_stock")
+    os.makedirs(os.path.join(vbh_sdir, "slot_a"), exist_ok=True)
+    os.makedirs(vbh_pdir, exist_ok=True)
+    pk_root = b"R" * 1032
+    pk_boot = b"B" * 520
+    pk_rec = b"C" * 520
+    pk_sys = b"S" * 1032
+    boot_avb = _mk_avb0(pk_boot, _mk_prop_desc("com.android.build.boot.os_version", "15.0.0")
+                        + _mk_prop_desc("com.android.build.boot.security_patch", "2026-04-01"))
+    rec_avb = _mk_avb0(pk_rec)
+    sys_avb = _mk_avb0(pk_sys)
+    top_avb = _mk_avb0(pk_root, _mk_chain_desc("boot", pk_boot, 1)
+                       + _mk_chain_desc("recovery", pk_rec, 2)
+                       + _mk_chain_desc("vbmeta_system", pk_sys, 3))
+    exp_vbh = hashlib.sha256(top_avb + boot_avb + rec_avb + sys_avb).hexdigest()
+    exp_sz = len(top_avb) + len(boot_avb) + len(rec_avb) + len(sys_avb)
+    boot_img_full = _wrap_footer(b"ANDROID!BOOT", boot_avb)
+    rec_img_full = _wrap_footer(b"ANDROID!REC", rec_avb)
+    for fn, blob in (("vbmeta_a.img", top_avb), ("boot_a.img", boot_img_full),
+                     ("recovery_a.img", rec_img_full), ("vbmeta_system_a.img", sys_avb),
+                     ("vbmeta_b.img", top_avb), ("boot_b.img", boot_img_full),
+                     ("recovery_b.img", rec_img_full), ("vbmeta_system_b.img", sys_avb)):
+        with open(os.path.join(vbh_pdir, fn), "wb") as f:
+            f.write(blob)
+    with open(os.path.join(vbh_sdir, "slot_a", "recovery.img"), "wb") as f:
+        f.write(rec_img_full)
+
+    r_comp = subprocess.run([pabld_host, "compute-vbh", "--json", "--slot", "a", "--part-dir", vbh_pdir],
+                            capture_output=True, text=True, check=True)
+    j_comp = json.loads(r_comp.stdout)["slots"][0]
+    assert j_comp["vbh_sha256"] == exp_vbh and j_comp["total_vbmeta_size"] == exp_sz, j_comp
+    assert j_comp["slice_count"] == 4 and j_comp["all_chain_keys_match"] is True, j_comp
+    assert j_comp["used_stock_override"] is False, j_comp
+
+    # Simulate TWRP replacing live recovery_a while stock/slot_a/recovery.img holds stock baseline
+    with open(os.path.join(vbh_pdir, "recovery_a.img"), "wb") as f:
+        f.write(b"ANDROID!TWRP_UNSIGNED" + (b"\x00" * 131000))
+    vbh_misc = os.path.join(td, "vbh_misc.img")
+    with open(vbh_misc, "wb") as f:
+        f.write(b"\x00" * 65536)
+    subprocess.run([pabld_host, "sync-vbh", "--slot", "a", "--misc-file", vbh_misc,
+                    "--part-dir", vbh_pdir, "--stock-dir", vbh_sdir],
+                   capture_output=True, text=True, check=True)
+    r_ovr = subprocess.run([pabld_host, "compute-vbh", "--json", "--slot", "a",
+                            "--part-dir", vbh_pdir, "--stock-dir", vbh_sdir],
+                           capture_output=True, text=True, check=True)
+    j_ovr = json.loads(r_ovr.stdout)["slots"][0]
+    assert j_ovr["vbh_sha256"] == exp_vbh and j_ovr["used_stock_override"] is True, j_ovr
+
+    # Also capture slot _b via capture-vbh and verify dual-slot PVH2 store at misc+0x3000
+    subprocess.run([
+        pabld_host, "capture-vbh", "--slot", "b", "--misc-file", vbh_misc,
+        "--vbmeta", os.path.join(vbh_pdir, "vbmeta_b.img"),
+        "--boot", os.path.join(vbh_pdir, "boot_b.img"),
+        "--recovery", os.path.join(vbh_pdir, "recovery_b.img"),
+        "--vbmeta-system", os.path.join(vbh_pdir, "vbmeta_system_b.img"),
+    ], capture_output=True, text=True, check=True)
+    with open(vbh_misc, "rb") as f:
+        f.seek(0x3000)
+        hdr_magic, hdr_ver, hdr_flags = _st.unpack("<IHH", f.read(8))
+    assert hdr_magic == 0x32485650 and hdr_ver == 2 and hdr_flags == 0x0003, (hex(hdr_magic), hdr_ver, hdr_flags)
 
     r = subprocess.run([pabld_host, "config-get", "--json", "--config-file", missing_cfg],
                        capture_output=True, text=True, check=True)
@@ -709,7 +959,7 @@ with tempfile.TemporaryDirectory() as td:
 
     # Test wait-ready (ready and timeout when hook missing)
     wr_sock = os.path.join(td, "wr.sock")
-    wr_reply = {"val": "OK hooked=1 pid=4321 global_mount=0 holes_ready=1 loops=5 lun4=/dev/block/sde\n"}
+    wr_reply = {"val": "OK hooked=1 pid=4321 global_mount=0 holes_ready=1 loops=2 lun4=alias-map(3)\n"}
     ev, th, srv = run_mock_unix_server(wr_sock, lambda req: wr_reply["val"] if req == "UE_STATUS" else "ERR\n")
     try:
         r_wr_ok = subprocess.run([
@@ -759,6 +1009,71 @@ with tempfile.TemporaryDirectory() as td:
     assert r_sd1.returncode == 0 and f"pid={proc.pid}" in r_sd1.stdout, (r_sd1.returncode, r_sd1.stdout, r_sd1.stderr)
     proc.wait(timeout=3)
     assert not os.path.exists(sd_sock) and not os.path.exists(sd_pid_file)
+
+    # End-to-end CLI test for pabld migrate-gpt (--dry-run, --apply, backup, idempotency)
+    import zlib
+    mig_disk = os.path.join(td, "legacy_lun4.img")
+    mig_bdir = os.path.join(td, "mig_backups")
+    os.makedirs(mig_bdir, exist_ok=True)
+    lba_sz = 4096
+    total_lbas = 256
+    parts_legacy = [
+        ("boot_a", 10, 19, b"\x11" * 16, b"\x01" * 16),
+        # hole for vbmeta_a at 20..21
+        ("dtbo_a", 22, 29, b"\x12" * 16, b"\x02" * 16),
+        # hole for pvmfw_a at 30..45 (16 sectors = 64 KiB)
+        ("abl_a", 46, 55, b"\x13" * 16, b"\x03" * 16),
+        ("boot_b", 60, 69, b"\x11" * 16, b"\x11" * 16),
+        ("vbmeta_b", 70, 71, b"\x14" * 16, b"\x14" * 16),
+        ("dtbo_b", 72, 79, b"\x12" * 16, b"\x12" * 16),
+        # hole for pvmfw_b at 80..95 (16 sectors = 64 KiB)
+        ("abl_b", 96, 105, b"\x13" * 16, b"\x13" * 16),
+    ]
+    ent_arr = bytearray(128 * 128)
+    for idx, (nm, fl, ll, tg, ug) in enumerate(parts_legacy):
+        off = idx * 128
+        ent_arr[off:off + 16] = tg
+        ent_arr[off + 16:off + 32] = ug
+        _st.pack_into("<QQQ", ent_arr, off + 32, fl, ll, 0)
+        nm_u16 = nm.encode("utf-16-le")
+        ent_arr[off + 56:off + 56 + len(nm_u16)] = nm_u16
+    ecrc = zlib.crc32(ent_arr) & 0xFFFFFFFF
+    def _mk_gpt_hdr(my_lba, alt_lba, ent_lba):
+        h = bytearray(lba_sz)
+        _st.pack_into("<8sIIIIQQQQ16sQIII", h, 0,
+                      b"EFI PART", 0x00010000, 92, 0, 0,
+                      my_lba, alt_lba, 6, total_lbas - 6,
+                      b"\xAA" * 16, ent_lba, 128, 128, ecrc)
+        hcrc = zlib.crc32(h[:92]) & 0xFFFFFFFF
+        _st.pack_into("<I", h, 16, hcrc)
+        return bytes(h)
+    disk_img = bytearray(total_lbas * lba_sz)
+    disk_img[lba_sz:2 * lba_sz] = _mk_gpt_hdr(1, total_lbas - 1, 2)
+    disk_img[2 * lba_sz:2 * lba_sz + len(ent_arr)] = ent_arr
+    disk_img[(total_lbas - 5) * lba_sz:(total_lbas - 5) * lba_sz + len(ent_arr)] = ent_arr
+    disk_img[(total_lbas - 1) * lba_sz:total_lbas * lba_sz] = _mk_gpt_hdr(total_lbas - 1, 1, total_lbas - 5)
+    with open(mig_disk, "wb") as f:
+        f.write(disk_img)
+
+    r_mdry = subprocess.run([
+        pabld_host, "migrate-gpt", "--dry-run", "--disk", mig_disk, "--json",
+    ], capture_output=True, text=True, check=True)
+    j_mdry = json.loads(r_mdry.stdout)
+    assert j_mdry["ok"] is True and j_mdry["status"] == "needs_migration", j_mdry
+    assert j_mdry["xbmeta_a"] == [20, 21] and j_mdry["qvmfw_a"] == [30, 45] and j_mdry["qvmfw_b"] == [80, 95], j_mdry
+
+    r_mapp = subprocess.run([
+        pabld_host, "migrate-gpt", "--apply", "--disk", mig_disk, "--backup-dir", mig_bdir, "--json",
+    ], capture_output=True, text=True, check=True)
+    j_mapp = json.loads(r_mapp.stdout)
+    assert j_mapp["ok"] is True and j_mapp["status"] == "migrated", j_mapp
+    assert os.path.isfile(j_mapp["backup_main"]) and os.path.isfile(j_mapp["backup_bak"]), j_mapp
+
+    r_mre = subprocess.run([
+        pabld_host, "migrate-gpt", "--apply", "--disk", mig_disk, "--json",
+    ], capture_output=True, text=True, check=True)
+    j_mre = json.loads(r_mre.stdout)
+    assert j_mre["ok"] is True and j_mre["status"] == "already_migrated", j_mre
 
 # Verify module.prop archVer & shell syntax for all module scripts
 mod_prop = open(os.path.join(stage_dir, "module.prop"), encoding="utf-8").read()
@@ -1282,6 +1597,20 @@ cust_txt = open(os.path.join(stage_dir, "customize.sh"), encoding="utf-8").read(
 for req_tok in ("ota-check", "MODULE_HOT_INSTALL_REQUEST=true", "MODULE_HOT_RUN_SCRIPT=hotinstall.sh", "KSU_HAS_HOT_INSTALL", "update_manifest_url=https://raw.githubusercontent.com/WASDDestroy/post-abl-fastboot/main/update.json"):
     assert req_tok in cust_txt, f"Missing '{req_tok}' in customize.sh"
 
+pfd_txt = open(os.path.join(stage_dir, "post-fs-data.sh"), encoding="utf-8").read()
+hot_txt = open(os.path.join(stage_dir, "hotinstall.sh"), encoding="utf-8").read()
+assert "cleanup-preinit-mounts" in pfd_txt, "Missing cleanup-preinit-mounts in post-fs-data.sh"
+assert "cleanup-preinit-mounts" in hot_txt, "Missing cleanup-preinit-mounts in hotinstall.sh"
+
+sepol_txt = open(os.path.join(stage_dir, "sepolicy.rule"), encoding="utf-8").read()
+for line in sepol_txt.splitlines():
+    s = line.strip()
+    if not s or s.startswith("#"):
+        continue
+    assert not s.startswith("type "), f"Forbidden custom type definition in sepolicy.rule: {s}"
+    for bad_sepol in ("allow kernel ", "allow vold ", "allow init ", "adb_data_file", "execmem"):
+        assert bad_sepol not in s, f"Forbidden broad rule '{bad_sepol}' in sepolicy.rule: {s}"
+
 def load_locale(path):
     txt = open(path, encoding="utf-8").read()
     m = re.search(r"register\([^,]+,\s*(\{.*\})\s*\)\s*;?", txt, re.S)
@@ -1340,7 +1669,115 @@ for lang, bundle in (("en", en), ("zh-CN", zh)):
         for term in forbidden_locale_terms:
             assert term not in val, f"Technical detail '{term}' leaked in {lang}[{key}]: {val}"
 
-print(f"test_config_policy & i18n_parity & webui_init & list_dir & fetch_url & hot_install: ALL PASSED ({len(en)} locale keys, {len(used_keys)} used keys)")
+    # End-to-end pabld flash-pabl device identity enforcement tests (no bypass flag)
+    import gzip as _gzip
+    import struct as _struct
+
+    def _build_pabl_v4(fill_byte: int, cmdline: str) -> bytes:
+        raw = bytearray((i * 131 + fill_byte) & 0xFF for i in range(4096))
+        raw[0x38:0x3C] = b"ARMd"
+        raw[0x98:0x9C] = b"_FVH"
+        gz = _gzip.compress(bytes(raw), compresslevel=6)
+        hdr = bytearray(4096)
+        hdr[0:8] = b"ANDROID!"
+        _struct.pack_into("<I", hdr, 8, len(gz))
+        _struct.pack_into("<I", hdr, 12, 0)
+        _struct.pack_into("<I", hdr, 20, 1584)
+        _struct.pack_into("<I", hdr, 40, 4)
+        if cmdline:
+            cb = cmdline.encode("ascii")
+            hdr[44 : 44 + len(cb)] = cb
+        _struct.pack_into("<I", hdr, 1580, 0)
+        pad = (4096 - (len(gz) % 4096)) % 4096
+        return bytes(hdr) + gz + (b"\x00" * pad)
+
+    fp_dir = os.path.join(td, "flash_pabl_e2e")
+    mock_bin = os.path.join(fp_dir, "mock_bin")
+    pinned_dir = os.path.join(fp_dir, "pinned")
+    os.makedirs(mock_bin, exist_ok=True)
+    os.makedirs(pinned_dir, exist_ok=True)
+
+    mock_getprop = os.path.join(mock_bin, "getprop")
+    with open(mock_getprop, "w", encoding="utf-8") as mf:
+        mf.write(
+            "#!/bin/sh\n"
+            "case \"$1\" in\n"
+            "  ro.product.vendor.device) echo \"${MOCK_VENDOR_DEV:-}\" ;;\n"
+            "  ro.product.device) echo \"${MOCK_PROP_DEV:-}\" ;;\n"
+            "  ro.product.model) echo \"${MOCK_PROP_MODEL:-}\" ;;\n"
+            "  *) echo \"\" ;;\n"
+            "esac\n"
+        )
+    os.chmod(mock_getprop, 0o755)
+
+    slot_a_path = os.path.join(fp_dir, "boot_a.img")
+    legacy_front = _build_pabl_v4(0x11, "")
+    with open(slot_a_path, "wb") as sf:
+        sf.write(legacy_front)
+        sf.truncate(9 * 1024 * 1024)
+
+    img_tb522 = os.path.join(fp_dir, "tb522.img")
+    img_dada = os.path.join(fp_dir, "dada.img")
+    img_untagged = os.path.join(fp_dir, "untagged.img")
+    tb522_bytes = _build_pabl_v4(0x22, "pabl_fb.device=sm8750/lenovo-tb522 pabl_fb.aliases=mojito,TB522FU,lenovo-tb522")
+    dada_bytes = _build_pabl_v4(0x33, "pabl_fb.device=sm8750/xiaomi-dada pabl_fb.aliases=dada,24129PN74C,Xiaomi%2015")
+    with open(img_tb522, "wb") as f:
+        f.write(tb522_bytes)
+    with open(img_dada, "wb") as f:
+        f.write(dada_bytes)
+    with open(img_untagged, "wb") as f:
+        f.write(_build_pabl_v4(0x44, ""))
+
+    fp_env = os.environ.copy()
+    fp_env["PATH"] = mock_bin + ":" + fp_env.get("PATH", "")
+    fp_env["PABL_ACTIVE_SLOT"] = "a"
+    fp_env["MOCK_VENDOR_DEV"] = "mojito"
+    fp_env["MOCK_PROP_DEV"] = "mojito"
+    fp_env["MOCK_PROP_MODEL"] = "TB522FU"
+
+    # Reject untagged legacy image
+    r_untagged = subprocess.run(
+        [pabld_host, "flash-pabl", img_untagged, "--slot", "a", "--boot-a", slot_a_path, "--pinned-dir", pinned_dir],
+        env=fp_env, capture_output=True, text=True,
+    )
+    assert r_untagged.returncode != 0 and "pabl_fb.device=" in (r_untagged.stderr + r_untagged.stdout), (
+        f"Expected untagged image rejection, got rc={r_untagged.returncode} err={r_untagged.stderr!r}"
+    )
+
+    # Reject wrong-device image before modifying slot
+    r_wrong = subprocess.run(
+        [pabld_host, "flash-pabl", img_dada, "--slot", "a", "--boot-a", slot_a_path, "--pinned-dir", pinned_dir],
+        env=fp_env, capture_output=True, text=True,
+    )
+    assert r_wrong.returncode != 0 and "device mismatch" in (r_wrong.stderr + r_wrong.stdout), (
+        f"Expected device mismatch rejection, got rc={r_wrong.returncode} err={r_wrong.stderr!r}"
+    )
+    with open(slot_a_path, "rb") as sf:
+        assert sf.read(len(legacy_front)) == legacy_front, "Slot modified despite device mismatch!"
+
+    # Accept matching device image upgrading legacy untagged slot
+    r_ok = subprocess.run(
+        [pabld_host, "flash-pabl", img_tb522, "--slot", "a", "--boot-a", slot_a_path, "--pinned-dir", pinned_dir],
+        env=fp_env, capture_output=True, text=True,
+    )
+    assert r_ok.returncode == 0, f"Expected matching flash-pabl success, got rc={r_ok.returncode} err={r_ok.stderr!r}"
+    with open(slot_a_path, "rb") as sf:
+        assert sf.read(len(tb522_bytes)) == tb522_bytes, "Matched PABL-FB bytes not written to slot!"
+
+    # Once slot carries pabl_fb.device=sm8750/lenovo-tb522, even spoofed getprop for dada must be rejected
+    spoof_env = fp_env.copy()
+    spoof_env["MOCK_VENDOR_DEV"] = "dada"
+    spoof_env["MOCK_PROP_DEV"] = "dada"
+    spoof_env["MOCK_PROP_MODEL"] = "Xiaomi 15"
+    r_spoof = subprocess.run(
+        [pabld_host, "flash-pabl", img_dada, "--slot", "a", "--boot-a", slot_a_path, "--pinned-dir", pinned_dir],
+        env=spoof_env, capture_output=True, text=True,
+    )
+    assert r_spoof.returncode != 0 and "installed slot" in (r_spoof.stderr + r_spoof.stdout), (
+        f"Expected installed-slot mismatch rejection, got rc={r_spoof.returncode} err={r_spoof.stderr!r}"
+    )
+
+print(f"test_config_policy & i18n_parity & webui_init & list_dir & fetch_url & hot_install & flash_pabl_device: ALL PASSED ({len(en)} locale keys, {len(used_keys)} used keys)")
 PY
 
 echo "[5/5] Verifying ELF symbols & BTI and packaging ZIP..."

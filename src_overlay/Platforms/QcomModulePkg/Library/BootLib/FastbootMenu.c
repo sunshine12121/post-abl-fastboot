@@ -239,11 +239,6 @@ STATIC FASTBOOT_MENU_PAGE_ID mActiveFastbootPage = FASTBOOT_MENU_PAGE_MAIN;
 STATIC BOOLEAN mFastbootMenuVisible = FALSE;
 STATIC FASTBOOT_MENU_PAGE_ID mReturnFastbootPage = FASTBOOT_MENU_PAGE_MAIN;
 
-STATIC CONST MENU_COLOR_SPAN mFastbootPromptSpans[] = {
-    {"Gemini", 0x4796E3U, 0x9177C7U},
-    {"DeepSeek", 0x4D6BFEU, 0x4D6BFEU},
-};
-
 STATIC MENU_MSG_INFO mFastbootCommonMsgInfo[] = {
     {{""},
      COMMON_FACTOR,
@@ -1335,14 +1330,7 @@ FastbootMenuShowScreen (OPTION_MENU_INFO *OptionMenuInfo,
     }
 
     mFastbootCommonMsgInfo[i].Location = Location;
-    if (i == 0) {
-      Status = DrawMenuWithColorSpans (&mFastbootCommonMsgInfo[i],
-                                       mFastbootPromptSpans,
-                                       ARRAY_SIZE (mFastbootPromptSpans),
-                                       &Height);
-    } else {
-      Status = DrawMenu (&mFastbootCommonMsgInfo[i], &Height);
-    }
+    Status = DrawMenu (&mFastbootCommonMsgInfo[i], &Height);
     if (Status != EFI_SUCCESS)
       return Status;
     Location += Height;

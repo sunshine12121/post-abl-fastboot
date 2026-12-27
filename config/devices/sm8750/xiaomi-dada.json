@@ -40,6 +40,35 @@
     "fastboot_hotkey": "vol_up_down",
     "boot_hw_wdog_guard": true
   },
+  "no_avb_vbh": {
+    "digest_sha256": "9f19a3374426126239c565ceccf1bd496bb572832c4c5bc187f4860f68930ad4",
+    "vbmeta_chain_size": 18496,
+    "os_version": 245760,
+    "security_patch": 2475,
+    "source": "First-install-only static fallback for OS 4.0.5.0.XOCCNXM (2026-11 patch): stock DADA chain vbmeta(10240) + boot(2368) + recovery(2240) + vbmeta_system(3648). OTA migration captures the target stock chain into pabl_noavb_vbh (misc+0x3000); after a manual firmware change run 'pabld capture-vbh' with the new unmodified stock images."
+  },
+  "firmware_extract": {
+    "baseline_version": "OS4.0.5.0.XOCCNXM",
+    "seed_asset": "sm8750-xiaomi-dada.tar.xz",
+    "uefi_elf_sha256": "565152a6b6d904d2ef2bf802ad545c42b7fb0c68e6217df4dd000c6cd88943bb",
+    "vendor_boot_sha256": "a99d322d8d4bcbe69dd8296644d1c515a4e8672f10a5ba3fd8d9769b6d6b3d1b",
+    "android_dtb_model": null,
+    "android_dtb_sha256": "7f5ad39d83b5c2c0a23106644b07c109fdeb5bc54c5c021af18f06c2bfefe68c",
+    "expected_raw_files_count": 88,
+    "dxe_guids": {
+      "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6"
+    },
+    "patched_dxe_sha256": {
+      "SPMIDxe": "4a75a540517555a489a5a1114c20d7a93a53f81abbe9d320ed778ef046778589",
+      "QcomWDogDxe": "309e768f4515b18c4221530f98c347812a9e14e5220670f8abe6ff5046e99929",
+      "ClockDxe": "761fe9475a68abf2f0bcef56e0e9742f1c63d5f3496229ac41841849b0f1d126",
+      "UFSDxe": "6e3a19357ab0a0a47b7c92c55e99ed0b6f7995b330b2c7b196fa594767e93e38",
+      "UsbConfigDxe": "a7b7ba4cdcc44ca9ec9dea5004c62459a773a2be0436409c3dfdc8b2a9afbbd4",
+      "EXFG": "f4f1714bd9799eebc36625919c0eb97735715eddebf02f68a1ea148ea54796d0",
+      "PmicDxe": "030e8f65f47da5411bd9d7fee0061bf07d11c15e2831f43b2f724c819e3a05c7",
+      "QcomChargerDxeLA": "ae39c71bd249b77cd8f46222ae886a9cd031f4fd8c5592aacfb747bc572795f5"
+    }
+  },
   "verify": {
     "expected_resolution": [1200, 2670],
     "smbios_tokens": ["Xiaomi", "Xiaomi 15", "dada"],

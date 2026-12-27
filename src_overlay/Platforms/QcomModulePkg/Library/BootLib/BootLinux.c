@@ -96,12 +96,6 @@
 #include <Library/PcdLib.h>
 #include "NoAvbPreInitBlob.h"
 
-extern BOOLEAN
-GetNoAvbProvisionedVbmetaDigest (
-  OUT UINT8  *OutDigest32,
-  OUT UINT32 *OutVbmetaSize
-  );
-
 #ifndef DISABLE_KERNEL_PROTOCOL
 #include <Protocol/EFIKernelInterface.h>
 #endif
@@ -229,6 +223,60 @@ ReadFdtAddressProp (
   return FALSE;
 }
 
+STATIC VOID
+StripCmdlineTokensWithPrefix (
+  IN OUT CHAR8       *Cmdline,
+  IN     CONST CHAR8 *Prefix
+  )
+{
+  UINTN PrefixLen;
+  CHAR8 *ReadPtr;
+  CHAR8 *WritePtr;
+
+  if ((Cmdline == NULL) || (Prefix == NULL) || (Prefix[0] == '\0')) {
+    return;
+  }
+
+  PrefixLen = AsciiStrLen (Prefix);
+  ReadPtr = Cmdline;
+  WritePtr = Cmdline;
+
+  while (*ReadPtr != '\0') {
+    CHAR8 *TokStart;
+    UINTN TokLen;
+
+    while ((*ReadPtr == ' ') || (*ReadPtr == '\t') ||
+           (*ReadPtr == '\r') || (*ReadPtr == '\n')) {
+      ReadPtr++;
+    }
+    if (*ReadPtr == '\0') {
+      break;
+    }
+
+    TokStart = ReadPtr;
+    while ((*ReadPtr != '\0') && (*ReadPtr != ' ') && (*ReadPtr != '\t') &&
+           (*ReadPtr != '\r') && (*ReadPtr != '\n')) {
+      ReadPtr++;
+    }
+    TokLen = (UINTN)(ReadPtr - TokStart);
+
+    if ((TokLen >= PrefixLen) &&
+        (AsciiStrnCmp (TokStart, Prefix, PrefixLen) == 0)) {
+      continue;
+    }
+
+    if (WritePtr != Cmdline) {
+      *WritePtr++ = ' ';
+    }
+    if (WritePtr != TokStart) {
+      CopyMem (WritePtr, TokStart, TokLen);
+    }
+    WritePtr += TokLen;
+  }
+
+  *WritePtr = '\0';
+}
+
 VOID
 CaptureStockAblHandoff (
   VOID
@@ -319,6 +367,8 @@ CaptureStockAblHandoff (
         mStockAblCmdLine[CopyLen - 1] = '\0';
         CopyLen--;
       }
+      StripCmdlineTokensWithPrefix (mStockAblCmdLine, "pabl_fb.device=");
+      StripCmdlineTokensWithPrefix (mStockAblCmdLine, "pabl_fb.aliases=");
     }
   }
 
@@ -642,6 +692,86 @@ CmdlineHasToken (
   }
 
   return FALSE;
+}
+
+STATIC BOOLEAN
+NormalizeCmdlineKeyToZeroHex (
+  IN OUT CHAR8       *Cmdline,
+  IN     UINTN        CmdlineCap,
+  IN     CONST CHAR8 *KeyEq
+  )
+{
+  STATIC CONST CHAR8 ZeroHex[] = "0x0";
+  CONST UINTN        RepLen = 3U;
+  UINTN              PrefixLen;
+  UINTN              TotalLen;
+  UINTN              Pos = 0;
+  BOOLEAN            Changed = FALSE;
+
+  if (Cmdline == NULL || CmdlineCap == 0 || KeyEq == NULL) {
+    return FALSE;
+  }
+  PrefixLen = AsciiStrLen (KeyEq);
+  if (PrefixLen == 0) {
+    return FALSE;
+  }
+  TotalLen = AsciiStrLen (Cmdline);
+
+  while (Pos < TotalLen) {
+    UINTN TokStart;
+    UINTN TokEnd;
+    UINTN TokLen;
+
+    while (Pos < TotalLen &&
+           (Cmdline[Pos] == ' ' || Cmdline[Pos] == '\t' ||
+            Cmdline[Pos] == '\r' || Cmdline[Pos] == '\n')) {
+      Pos++;
+    }
+    if (Pos >= TotalLen) {
+      break;
+    }
+    TokStart = Pos;
+    while (Pos < TotalLen &&
+           Cmdline[Pos] != ' ' && Cmdline[Pos] != '\t' &&
+           Cmdline[Pos] != '\r' && Cmdline[Pos] != '\n') {
+      Pos++;
+    }
+    TokEnd = Pos;
+    TokLen = TokEnd - TokStart;
+
+    if (TokLen > PrefixLen &&
+        CompareMem (Cmdline + TokStart, KeyEq, PrefixLen) == 0) {
+      UINTN ValOff = TokStart + PrefixLen;
+      UINTN ValLen = TokEnd - ValOff;
+
+      if (!(ValLen == RepLen &&
+            CompareMem (Cmdline + ValOff, ZeroHex, RepLen) == 0)) {
+        if (ValLen >= RepLen) {
+          UINTN Shrink = ValLen - RepLen;
+          CopyMem (Cmdline + ValOff + RepLen,
+                   Cmdline + TokEnd,
+                   TotalLen - TokEnd + 1U);
+          CopyMem (Cmdline + ValOff, ZeroHex, RepLen);
+          TotalLen -= Shrink;
+          Pos = ValOff + RepLen;
+          Changed = TRUE;
+        } else {
+          UINTN Grow = RepLen - ValLen;
+          if (TotalLen + Grow < CmdlineCap) {
+            CopyMem (Cmdline + ValOff + RepLen,
+                     Cmdline + TokEnd,
+                     TotalLen - TokEnd + 1U);
+            CopyMem (Cmdline + ValOff, ZeroHex, RepLen);
+            TotalLen += Grow;
+            Pos = ValOff + RepLen;
+            Changed = TRUE;
+          }
+        }
+      }
+    }
+  }
+
+  return Changed;
 }
 
 STATIC VOID
@@ -2447,6 +2577,7 @@ StripAvbFromFstab (
   OUT CHAR8      **OutBuf,
   OUT UINTN       *OutLen,
   OUT UINT32      *PatchedLines,
+  OUT UINT32      *SecondStagePatched,
   OUT UINT32      *CommentedEmmc
   )
 {
@@ -2456,11 +2587,13 @@ StripAvbFromFstab (
   UINTN Pos = 0;
 
   if (Orig == NULL || OutBuf == NULL || OutLen == NULL ||
-      PatchedLines == NULL || CommentedEmmc == NULL) {
+      PatchedLines == NULL || SecondStagePatched == NULL ||
+      CommentedEmmc == NULL) {
     return FALSE;
   }
 
   *PatchedLines = 0;
+  *SecondStagePatched = 0;
   *CommentedEmmc = 0;
   Dst = AllocateZeroPool (OutCap);
   if (Dst == NULL) {
@@ -2603,6 +2736,9 @@ StripAvbFromFstab (
       DstLen += NewFlagsLen;
       Dst[DstLen++] = '\n';
       (*PatchedLines)++;
+      if (!HasFirstStage && !IsEmmc) {
+        (*SecondStagePatched)++;
+      }
     } else {
       if (DstLen + LineLen + 2U > OutCap) {
         FreePool (Dst);
@@ -3031,6 +3167,111 @@ PatchFirstStageInitExecv (
   return Hits;
 }
 
+STATIC VOID
+FormatGuidLowerHex (
+  OUT CHAR8          *Buf,
+  IN  CONST EFI_GUID *Guid
+  )
+{
+  STATIC CONST CHAR8 HexDigits[16] = "0123456789abcdef";
+
+  Buf[0]  = HexDigits[(Guid->Data1 >> 28) & 0x0FU];
+  Buf[1]  = HexDigits[(Guid->Data1 >> 24) & 0x0FU];
+  Buf[2]  = HexDigits[(Guid->Data1 >> 20) & 0x0FU];
+  Buf[3]  = HexDigits[(Guid->Data1 >> 16) & 0x0FU];
+  Buf[4]  = HexDigits[(Guid->Data1 >> 12) & 0x0FU];
+  Buf[5]  = HexDigits[(Guid->Data1 >> 8) & 0x0FU];
+  Buf[6]  = HexDigits[(Guid->Data1 >> 4) & 0x0FU];
+  Buf[7]  = HexDigits[(Guid->Data1 >> 0) & 0x0FU];
+  Buf[8]  = '-';
+  Buf[9]  = HexDigits[(Guid->Data2 >> 12) & 0x0FU];
+  Buf[10] = HexDigits[(Guid->Data2 >> 8) & 0x0FU];
+  Buf[11] = HexDigits[(Guid->Data2 >> 4) & 0x0FU];
+  Buf[12] = HexDigits[(Guid->Data2 >> 0) & 0x0FU];
+  Buf[13] = '-';
+  Buf[14] = HexDigits[(Guid->Data3 >> 12) & 0x0FU];
+  Buf[15] = HexDigits[(Guid->Data3 >> 8) & 0x0FU];
+  Buf[16] = HexDigits[(Guid->Data3 >> 4) & 0x0FU];
+  Buf[17] = HexDigits[(Guid->Data3 >> 0) & 0x0FU];
+  Buf[18] = '-';
+  Buf[19] = HexDigits[(Guid->Data4[0] >> 4) & 0x0FU];
+  Buf[20] = HexDigits[(Guid->Data4[0] >> 0) & 0x0FU];
+  Buf[21] = HexDigits[(Guid->Data4[1] >> 4) & 0x0FU];
+  Buf[22] = HexDigits[(Guid->Data4[1] >> 0) & 0x0FU];
+  Buf[23] = '-';
+  Buf[24] = HexDigits[(Guid->Data4[2] >> 4) & 0x0FU];
+  Buf[25] = HexDigits[(Guid->Data4[2] >> 0) & 0x0FU];
+  Buf[26] = HexDigits[(Guid->Data4[3] >> 4) & 0x0FU];
+  Buf[27] = HexDigits[(Guid->Data4[3] >> 0) & 0x0FU];
+  Buf[28] = HexDigits[(Guid->Data4[4] >> 4) & 0x0FU];
+  Buf[29] = HexDigits[(Guid->Data4[4] >> 0) & 0x0FU];
+  Buf[30] = HexDigits[(Guid->Data4[5] >> 4) & 0x0FU];
+  Buf[31] = HexDigits[(Guid->Data4[5] >> 0) & 0x0FU];
+  Buf[32] = HexDigits[(Guid->Data4[6] >> 4) & 0x0FU];
+  Buf[33] = HexDigits[(Guid->Data4[6] >> 0) & 0x0FU];
+  Buf[34] = HexDigits[(Guid->Data4[7] >> 4) & 0x0FU];
+  Buf[35] = HexDigits[(Guid->Data4[7] >> 0) & 0x0FU];
+  Buf[36] = '\0';
+}
+
+STATIC BOOLEAN
+ResolveNoAvbVbmetaPartUuid (
+  IN  BootInfo *Info,
+  OUT CHAR8    *OutUuid,
+  IN  UINTN     OutUuidSize
+  )
+{
+  CHAR16           PartName[MAX_GPT_NAME_SIZE];
+  INT32            PtnIdx;
+  CONST EFI_GUID   *Guid;
+  CONST UINT8      *Raw;
+  BOOLEAN          NonZero = FALSE;
+  UINTN            Idx;
+
+  if ((Info == NULL) || (OutUuid == NULL) || (OutUuidSize < 37U)) {
+    return FALSE;
+  }
+
+  StrCpyS (PartName, MAX_GPT_NAME_SIZE, L"vbmeta");
+  if (Info->MultiSlotBoot) {
+    StrCatS (PartName, MAX_GPT_NAME_SIZE, GetCurrentSlotSuffix ().Suffix);
+  }
+  PtnIdx = GetPartitionIndex (PartName);
+  if ((PtnIdx == INVALID_PTN) && Info->MultiSlotBoot &&
+      (StrCmp (GetCurrentSlotSuffix ().Suffix, L"_a") == 0)) {
+    /* Renamed zero-hole NO_AVB layout preserves slot A vbmeta UniquePartitionGUID under xbmeta_a. */
+    PtnIdx = GetPartitionIndex ((CHAR16 *)L"xbmeta_a");
+  }
+  if (PtnIdx == INVALID_PTN) {
+    /* Mirrors AOSP avb_sub_cmdline(using_boot_for_vbmeta=true) when vbmeta_<slot>
+     * and xbmeta_a are absent from GPT. */
+    StrCpyS (PartName, MAX_GPT_NAME_SIZE, L"boot");
+    if (Info->MultiSlotBoot) {
+      StrCatS (PartName, MAX_GPT_NAME_SIZE, GetCurrentSlotSuffix ().Suffix);
+    }
+    PtnIdx = GetPartitionIndex (PartName);
+  }
+
+  if ((PtnIdx < 0) || (PtnIdx >= MAX_NUM_PARTITIONS)) {
+    return FALSE;
+  }
+
+  Guid = &PtnEntries[PtnIdx].PartEntry.UniquePartitionGUID;
+  Raw = (CONST UINT8 *)Guid;
+  for (Idx = 0; Idx < sizeof (EFI_GUID); Idx++) {
+    if (Raw[Idx] != 0U) {
+      NonZero = TRUE;
+      break;
+    }
+  }
+  if (!NonZero) {
+    return FALSE;
+  }
+
+  FormatGuidLowerHex (OutUuid, Guid);
+  return TRUE;
+}
+
 STATIC EFI_STATUS
 LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
 {
@@ -3130,6 +3371,7 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
     CHAR8 *PatchedFstab = NULL;
     UINTN PatchedFstabLen = 0;
     UINT32 PatchedLines = 0;
+    UINT32 SecondStagePatched = 0;
     UINT32 CommentedEmmc = 0;
 
     if (ExtractFirstStageFstabFromVendorRamdisk (
@@ -3142,8 +3384,9 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
       if (StripAvbFromFstab (
             (CONST CHAR8 *)OrigFstab, OrigFstabLen,
             &PatchedFstab, &PatchedFstabLen,
-            &PatchedLines, &CommentedEmmc) &&
+            &PatchedLines, &SecondStagePatched, &CommentedEmmc) &&
           (PatchedLines > 0 || CommentedEmmc > 0)) {
+        BOOLEAN NeedSecondStageFstab = (BOOLEAN)(SecondStagePatched > 0);
         CPIO_OVERLAY_ENTRY Entries[5];
         UINTN EntryCount = 0;
         UINT8 *InitCpioBuf = NULL;
@@ -3152,7 +3395,7 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
         UINT8 *PatchedInitBuf = NULL;
         UINT8 *ErofsImg = NULL;
         UINTN ErofsImgLen = 0;
-        CONST CHAR8 *InitHookMode = "fstab-only";
+        CONST CHAR8 *InitHookMode = NeedSecondStageFstab ? "fstab-only" : "s1-fstab-only";
         UINT32 InitExecvHits = 0;
         UINT32 OemInitPatchHits = 0;
         UINT8 *CpioBuf = NULL;
@@ -3184,9 +3427,11 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
             PatchedInitBuf = AllocatePool (OrigRealInitSize);
             if (PatchedInitBuf != NULL) {
               CopyMem (PatchedInitBuf, OrigRealInit, OrigRealInitSize);
-              InitExecvHits = PatchFirstStageInitExecv (PatchedInitBuf, OrigRealInitSize);
+              if (NeedSecondStageFstab) {
+                InitExecvHits = PatchFirstStageInitExecv (PatchedInitBuf, OrigRealInitSize);
+              }
               OemInitPatchHits = OemPlatformPatchFirstStageInit (PatchedInitBuf, OrigRealInitSize);
-              if (InitExecvHits > 0) {
+              if (NeedSecondStageFstab && InitExecvHits > 0) {
                 Entries[EntryCount].Path = "init.real";
                 Entries[EntryCount].Data = PatchedInitBuf;
                 Entries[EntryCount].Size = OrigRealInitSize;
@@ -3211,7 +3456,7 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
                 Entries[EntryCount].Size = OrigRealInitSize;
                 Entries[EntryCount].Mode = 0x000081EDU;
                 EntryCount++;
-                InitHookMode = "oem-init-only";
+                InitHookMode = NeedSecondStageFstab ? "oem-init-only" : "s1-only(ksu-oem)";
               } else {
                 FreePool (PatchedInitBuf);
                 PatchedInitBuf = NULL;
@@ -3221,9 +3466,11 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
             PatchedInitBuf = AllocatePool (OrigInitSize);
             if (PatchedInitBuf != NULL) {
               CopyMem (PatchedInitBuf, OrigInit, OrigInitSize);
-              InitExecvHits = PatchFirstStageInitExecv (PatchedInitBuf, OrigInitSize);
+              if (NeedSecondStageFstab) {
+                InitExecvHits = PatchFirstStageInitExecv (PatchedInitBuf, OrigInitSize);
+              }
               OemInitPatchHits = OemPlatformPatchFirstStageInit (PatchedInitBuf, OrigInitSize);
-              if (InitExecvHits > 0) {
+              if (NeedSecondStageFstab && InitExecvHits > 0) {
                 Entries[EntryCount].Path = "init.pabl";
                 Entries[EntryCount].Data = PatchedInitBuf;
                 Entries[EntryCount].Size = OrigInitSize;
@@ -3242,7 +3489,7 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
                 Entries[EntryCount].Size = OrigInitSize;
                 Entries[EntryCount].Mode = 0x000081EDU;
                 EntryCount++;
-                InitHookMode = "oem-init-only";
+                InitHookMode = NeedSecondStageFstab ? "oem-init-only" : "s1-only(oem-init)";
               } else {
                 FreePool (PatchedInitBuf);
                 PatchedInitBuf = NULL;
@@ -3251,7 +3498,8 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
           }
         }
 
-        if (InitExecvHits > 0 &&
+        if (NeedSecondStageFstab &&
+            InitExecvHits > 0 &&
             BuildSingleFileErofsImage (
               (CONST UINT8 *)PatchedFstab, PatchedFstabLen,
               &ErofsImg, &ErofsImgLen)) {
@@ -3262,7 +3510,7 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
           EntryCount++;
         }
 
-        if (AsciiStrCmp (InitHookMode, "fstab-only") == 0) {
+        if (NeedSecondStageFstab && AsciiStrCmp (InitHookMode, "fstab-only") == 0) {
           DEBUG ((EFI_D_WARN,
                   "BootLinux: no /system/bin/init execv found in init_boot, fstab bind skipped\n"));
         }
@@ -3279,8 +3527,8 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
             RamdiskLoadAddr += CpioLen;
             TotalRamdiskSize += (UINT32)CpioLen;
             DEBUG ((EFI_D_WARN,
-                    "BootLinux: appended no-vbmeta CPIO overlay for %a (patched=%u emmc_skipped=%u mode=%a execv=%u oem_init=%u erofs=%uB cpio=%uB)\n",
-                    FstabPath, PatchedLines, CommentedEmmc, InitHookMode, InitExecvHits, OemInitPatchHits, (UINT32)ErofsImgLen, (UINT32)CpioLen));
+                    "BootLinux: appended no-vbmeta CPIO overlay for %a (patched=%u s2_patched=%u emmc_skipped=%u mode=%a execv=%u oem_init=%u erofs=%uB cpio=%uB)\n",
+                    FstabPath, PatchedLines, SecondStagePatched, CommentedEmmc, InitHookMode, InitExecvHits, OemInitPatchHits, (UINT32)ErofsImgLen, (UINT32)CpioLen));
             TCp1 = GetTimerCountms ();
             DEBUG ((EFI_D_WARN, "[PABL-TIME] cpio: flz=%lu ilz=%lu rest=%lu\n",
                     TFl1 - TFl0, TIl1 - TFl1, TCp1 - TIl1));
@@ -3377,11 +3625,12 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
         VDtbSizePageAligned+
         VRamdiskTablesizePageAligned);
 
-    if (mStockAblBootConfig != NULL && mStockAblBootConfigLen > 0) {
+    if ((mStockAblBootConfig != NULL && mStockAblBootConfigLen > 0) ||
+        ShouldStripFirstStageAvb (Info)) {
       UINTN MaxMergedLen = (UINTN)BootParamlistPtr->VendorBootconfigSize +
                            (UINTN)mStockAblBootConfigLen +
                            (UINTN)BootParamlistPtr->FinalBootConfigLen +
-                           1024U;
+                           1536U;
       CHAR8 *MergedBc = AllocateZeroPool (MaxMergedLen);
       UINTN MergedLen = 0;
 
@@ -3390,10 +3639,28 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
         return EFI_OUT_OF_RESOURCES;
       }
 
+      if (ShouldStripFirstStageAvb (Info) &&
+          !IsNoAvbRealOrangeActive () &&
+          (BootConfigHasKey (mStockAblBootConfig, mStockAblBootConfigLen,
+                             "androidboot.dp") ||
+           BootConfigHasKey ((CONST CHAR8 *)BootconfigAddr,
+                             BootParamlistPtr->VendorBootconfigSize,
+                             "androidboot.dp") ||
+           BootConfigHasKey (BootParamlistPtr->FinalBootConfig,
+                             BootParamlistPtr->FinalBootConfigLen,
+                             "androidboot.dp"))) {
+        CONST CHAR8 *DpZeroLine = "androidboot.dp=0x0";
+        AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                      DpZeroLine, AsciiStrLen (DpZeroLine),
+                                      FALSE);
+        DEBUG ((EFI_D_INFO,
+                "BootLinux: normalized androidboot.dp=0x0 in bootconfig\n"));
+      }
+
       AppendBootConfigBlob (MergedBc, MaxMergedLen, &MergedLen,
                             (CONST CHAR8 *)BootconfigAddr,
                             BootParamlistPtr->VendorBootconfigSize,
-                            Info->BootIntoRecovery);
+                            TRUE);
 
       if (Info->MultiSlotBoot) {
         CHAR8 SlotSuffixAscii[MAX_SLOT_SUFFIX_SZ];
@@ -3407,69 +3674,123 @@ LoadAddrAndDTUpdate (BootInfo *Info, BootParamlist *BootParamlistPtr)
                                       Info->BootIntoRecovery);
       }
 
+      if (ShouldStripFirstStageAvb (Info)) {
+        BOOLEAN     RealOrange = IsNoAvbRealOrangeActive ();
+        CONST CHAR8 *VbStateLine =
+          RealOrange ? "androidboot.verifiedbootstate=orange"
+                     : "androidboot.verifiedbootstate=green";
+        CONST CHAR8 *KmLine = "androidboot.keymaster=1";
+        UINT8       CmdlineDigest[64];
+        UINT32      DigestLen = 0;
+        UINT32      VbmetaSize = 0;
+        CONST CHAR8 *HashAlg = "sha256";
+        BOOLEAN     HashtreeDisabled = FALSE;
+        BOOLEAN     VerificationDisabled = FALSE;
+        BOOLEAN     HaveVbhInfo;
+
+        AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                      VbStateLine, AsciiStrLen (VbStateLine),
+                                      FALSE);
+        AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                      KmLine, AsciiStrLen (KmLine),
+                                      FALSE);
+
+        HaveVbhInfo = GetNoAvbProvisionedVbmetaInfo (
+                        CmdlineDigest,
+                        sizeof (CmdlineDigest),
+                        &DigestLen,
+                        &VbmetaSize,
+                        &HashAlg,
+                        &HashtreeDisabled,
+                        &VerificationDisabled);
+
+        if (!VerificationDisabled) {
+          CONST CHAR8 *DevStateLine =
+            RealOrange ? "androidboot.vbmeta.device_state=unlocked"
+                       : "androidboot.vbmeta.device_state=locked";
+          CONST CHAR8 *AvbVerLine = "androidboot.vbmeta.avb_version=1.2";
+          CONST CHAR8 *VerityLine =
+            HashtreeDisabled ? "androidboot.veritymode=disabled"
+                             : "androidboot.veritymode=enforcing";
+          CONST CHAR8 *VerityManagedLine = "androidboot.veritymode.managed=yes";
+          CHAR8       VbmetaUuid[37];
+          CHAR8       VbmetaDevLine[96];
+          CHAR8       HashAlgLine[64];
+
+          if (ResolveNoAvbVbmetaPartUuid (Info, VbmetaUuid, sizeof (VbmetaUuid))) {
+            AsciiSPrint (VbmetaDevLine, sizeof (VbmetaDevLine),
+                         "androidboot.vbmeta.device=PARTUUID=%a", VbmetaUuid);
+            AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                          VbmetaDevLine,
+                                          AsciiStrLen (VbmetaDevLine), FALSE);
+          }
+
+          AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                        AvbVerLine, AsciiStrLen (AvbVerLine),
+                                        FALSE);
+          AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                        DevStateLine, AsciiStrLen (DevStateLine),
+                                        FALSE);
+          AsciiSPrint (HashAlgLine, sizeof (HashAlgLine),
+                       "androidboot.vbmeta.hash_alg=%a",
+                       (HashAlg != NULL && HashAlg[0] != '\0') ? HashAlg : "sha256");
+          AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                        HashAlgLine, AsciiStrLen (HashAlgLine),
+                                        FALSE);
+
+          if (HaveVbhInfo && (DigestLen == 32U || DigestLen == 64U)) {
+            STATIC CONST CHAR8 HexLower[16] = "0123456789abcdef";
+            CHAR8 SizeLine[64];
+            CHAR8 DigestLine[192];
+            UINTN CurPos;
+
+            AsciiSPrint (SizeLine, sizeof (SizeLine),
+                         "androidboot.vbmeta.size=%u", VbmetaSize);
+            AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                          SizeLine, AsciiStrLen (SizeLine), FALSE);
+
+            AsciiSPrint (DigestLine, sizeof (DigestLine),
+                         "androidboot.vbmeta.digest=");
+            CurPos = AsciiStrLen (DigestLine);
+            for (UINTN Idx = 0;
+                 Idx < (UINTN)DigestLen && (CurPos + 3U) <= sizeof (DigestLine);
+                 Idx++) {
+              DigestLine[CurPos++] = HexLower[(CmdlineDigest[Idx] >> 4) & 0x0FU];
+              DigestLine[CurPos++] = HexLower[CmdlineDigest[Idx] & 0x0FU];
+            }
+            DigestLine[CurPos] = '\0';
+            AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                          DigestLine, AsciiStrLen (DigestLine),
+                                          FALSE);
+          }
+
+          if (!HashtreeDisabled) {
+            CONST CHAR8 *InvOnErrLine =
+              "androidboot.vbmeta.invalidate_on_error=yes";
+            AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                          InvOnErrLine,
+                                          AsciiStrLen (InvOnErrLine), FALSE);
+          }
+
+          AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                        VerityLine, AsciiStrLen (VerityLine),
+                                        FALSE);
+          AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
+                                        VerityManagedLine,
+                                        AsciiStrLen (VerityManagedLine),
+                                        FALSE);
+        }
+      }
+
       AppendBootConfigBlob (MergedBc, MaxMergedLen, &MergedLen,
                             mStockAblBootConfig, mStockAblBootConfigLen,
-                            Info->BootIntoRecovery);
+                            TRUE);
 
       if (!Info->BootIntoRecovery) {
         CONST CHAR8 *ForceNormal = "androidboot.force_normal_boot=1";
         AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
                                       ForceNormal, AsciiStrLen (ForceNormal),
                                       FALSE);
-      }
-
-      if (ShouldStripFirstStageAvb (Info)) {
-        STATIC CONST CHAR8 * CONST NoAvbVbPropsGreen[] = {
-          "androidboot.verifiedbootstate=green",
-          "androidboot.keymaster=1",
-          "androidboot.vbmeta.device_state=locked",
-          "androidboot.vbmeta.avb_version=1.2",
-          "androidboot.vbmeta.hash_alg=sha256",
-        };
-        STATIC CONST CHAR8 * CONST NoAvbVbPropsOrange[] = {
-          "androidboot.verifiedbootstate=orange",
-          "androidboot.keymaster=1",
-          "androidboot.vbmeta.device_state=unlocked",
-          "androidboot.vbmeta.avb_version=1.2",
-          "androidboot.vbmeta.hash_alg=sha256",
-        };
-        CONST CHAR8 * CONST *NoAvbVbProps =
-          IsNoAvbRealOrangeActive () ? NoAvbVbPropsOrange : NoAvbVbPropsGreen;
-        UINTN NoAvbVbPropsCount =
-          IsNoAvbRealOrangeActive ()
-            ? ARRAY_SIZE (NoAvbVbPropsOrange)
-            : ARRAY_SIZE (NoAvbVbPropsGreen);
-        UINT8 VbhDigest[32];
-        UINT32 VbmetaSize = 0;
-
-        for (UINTN Idx = 0; Idx < NoAvbVbPropsCount; Idx++) {
-          AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
-                                        NoAvbVbProps[Idx],
-                                        AsciiStrLen (NoAvbVbProps[Idx]),
-                                        FALSE);
-        }
-
-        if (GetNoAvbProvisionedVbmetaDigest (VbhDigest, &VbmetaSize)) {
-          CHAR8 SizeLine[64];
-          CHAR8 DigestLine[128];
-          UINTN CurPos;
-
-          AsciiSPrint (SizeLine, sizeof (SizeLine),
-                       "androidboot.vbmeta.size=%u", VbmetaSize);
-          AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
-                                        SizeLine, AsciiStrLen (SizeLine), FALSE);
-
-          AsciiSPrint (DigestLine, sizeof (DigestLine),
-                       "androidboot.vbmeta.digest=");
-          CurPos = AsciiStrLen (DigestLine);
-          for (UINTN Idx = 0; Idx < sizeof (VbhDigest) && (CurPos + 3U) <= sizeof (DigestLine); Idx++) {
-            AsciiSPrint (DigestLine + CurPos, sizeof (DigestLine) - CurPos,
-                         "%02x", VbhDigest[Idx]);
-            CurPos += 2U;
-          }
-          AppendBootConfigLineIfUnique (MergedBc, MaxMergedLen, &MergedLen,
-                                        DigestLine, AsciiStrLen (DigestLine), FALSE);
-        }
       }
 
       if (BootParamlistPtr->FinalBootConfig != NULL &&
@@ -4146,7 +4467,7 @@ BootLinux (BootInfo *Info)
                                                                     sizeof (RamoopsArgs))));
 
     MergedMaxLen = StockLen + AsciiStrLen (BootHdrCmdLine) +
-                   AsciiStrLen (RamoopsArgs) + 64U;
+                   AsciiStrLen (RamoopsArgs) + 128U;
     MergedCmdLine = AllocateZeroPool (MergedMaxLen);
     if (MergedCmdLine == NULL) {
       DEBUG ((EFI_D_ERROR, "BootLinux: Failed to allocate MergedCmdLine\n"));
@@ -4180,6 +4501,20 @@ BootLinux (BootInfo *Info)
           CopyMem (MergedCmdLine + CurLen, TokenStart, TokenLen);
           MergedCmdLine[CurLen + TokenLen] = '\0';
         }
+      }
+    }
+
+    if (ShouldStripFirstStageAvb (Info) && !IsNoAvbRealOrangeActive ()) {
+      BOOLEAN NormDp = NormalizeCmdlineKeyToZeroHex (MergedCmdLine,
+                                                     MergedMaxLen,
+                                                     "androidboot.dp=");
+      BOOLEAN NormDrm = NormalizeCmdlineKeyToZeroHex (MergedCmdLine,
+                                                      MergedMaxLen,
+                                                      "msm_drm.debugpolicy=");
+      if (NormDp || NormDrm) {
+        DEBUG ((EFI_D_INFO,
+                "BootLinux: normalized cmdline debugpolicy (dp=%u drm=%u)\n",
+                NormDp ? 1U : 0U, NormDrm ? 1U : 0U));
       }
     }
 
@@ -4308,6 +4643,8 @@ BootLinux (BootInfo *Info)
             (UINT64)(UINTN)StackBase));
     DEBUG ((EFI_D_INFO, "\nShutting Down UEFI Boot Services: %lu ms\n",
             GetTimerCountms ()));
+    (VOID)RecordPostAblBootVersionStamp (Recovery,
+                                         PartitionHasMultiSlot ((CONST CHAR16 *)L"boot"));
     BootStatsSetTimeStamp (BS_BL_END);
     RestoreBootLogoBitBuffer ();
     if (!Recovery) {

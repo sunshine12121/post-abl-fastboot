@@ -108,6 +108,9 @@ found at
 #ifndef PABL_FB_VERSION_CODE_STR
 #define PABL_FB_VERSION_CODE_STR "0"
 #endif
+#ifndef PABL_FB_DEVICE_SPEC
+#define PABL_FB_DEVICE_SPEC "unknown"
+#endif
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Library/UnlockMenu.h>
 #include <Library/BootLinux.h>
@@ -153,7 +156,7 @@ STATIC CONST CHAR16 *CriticalPartitions[] = {
     L"devcfg",  L"ddr",         L"frp",      L"cdt",       L"cmnlib",
     L"cmnlib64", L"keymaster",  L"mdtp",     L"aop",       L"multiimgoem",
     L"secdata", L"imagefv",     L"qupfw",    L"uefisecapp", L"shrm",
-    L"cpucp",   L"storsec",     L"pvmfw",    L"persist",
+    L"cpucp",   L"storsec",     L"pvmfw",    L"qvmfw",     L"persist",
     L"modemst", L"fsg",         L"mibib"};
 
 STATIC BOOLEAN
@@ -201,6 +204,11 @@ STATIC CHAR8 OemRotDigestSha256Str[65] = "";
 STATIC CHAR8 OemRotOsVerStr[16] = "0x0";
 STATIC CHAR8 OemRotSplStr[16] = "0x0";
 STATIC CHAR8 OemRotFrsStr[64] = "unknown";
+STATIC CHAR8 OemRotVbhSourceStr[NO_AVB_ROT_SRC_MAX_LEN] = "none";
+STATIC CHAR8 OemRotVbhSha256Str[65] = "";
+STATIC CHAR8 OemRotVbhSizeStr[16] = "0";
+STATIC CHAR8 OemRotVbhSlicesStr[16] = "0";
+STATIC CHAR8 OemRotVbhAlgStr[16] = "none";
 STATIC CHAR8 SnapshotMergeState[MAX_RSP_SIZE];
 
 struct GetVarSlotInfo {
@@ -396,7 +404,9 @@ IsCmdAllowedWhenTermsDeclined (IN  CONST CHAR8  *CmdLine,
       (AsciiStrCmp (CmdLine, "reboot-recovery") == 0) ||
       (AsciiStrCmp (CmdLine, "oem reboot-post-abl") == 0) ||
       (AsciiStrCmp (CmdLine, "oem reboot-edl") == 0) ||
-      (AsciiStrCmp (CmdLine, "oem poweroff") == 0)) {
+      (AsciiStrCmp (CmdLine, "oem poweroff") == 0) ||
+      (AsciiStrCmp (CmdLine, "oem help") == 0) ||
+      (AsciiStrnCmp (CmdLine, "oem help ", 9) == 0)) {
     return TRUE;
   }
 
@@ -3137,6 +3147,17 @@ OemRotBytesToHex (
 }
 
 STATIC VOID
+ResetOemRotVbhVars (CONST CHAR8 *SourceLabel)
+{
+  AsciiStrCpyS (OemRotVbhSourceStr, sizeof (OemRotVbhSourceStr),
+                (SourceLabel != NULL) ? SourceLabel : "none");
+  OemRotVbhSha256Str[0] = '\0';
+  AsciiStrCpyS (OemRotVbhSizeStr, sizeof (OemRotVbhSizeStr), "0");
+  AsciiStrCpyS (OemRotVbhSlicesStr, sizeof (OemRotVbhSlicesStr), "0");
+  AsciiStrCpyS (OemRotVbhAlgStr, sizeof (OemRotVbhAlgStr), "none");
+}
+
+STATIC VOID
 RefreshOemRotVars (VOID)
 {
   NO_AVB_OEM_ROT_INFO RotInfo;
@@ -3153,6 +3174,7 @@ RefreshOemRotVars (VOID)
     AsciiStrCpyS (OemRotOsVerStr, sizeof (OemRotOsVerStr), "0x0");
     AsciiStrCpyS (OemRotSplStr, sizeof (OemRotSplStr), "0x0");
     AsciiStrCpyS (OemRotFrsStr, sizeof (OemRotFrsStr), "unknown");
+    ResetOemRotVbhVars ("none");
     return;
   }
 
@@ -3166,7 +3188,26 @@ RefreshOemRotVars (VOID)
     AsciiStrCpyS (OemRotOsVerStr, sizeof (OemRotOsVerStr), "0x0");
     AsciiStrCpyS (OemRotSplStr, sizeof (OemRotSplStr), "0x0");
     AsciiStrCpyS (OemRotFrsStr, sizeof (OemRotFrsStr), "stock-abl");
+    ResetOemRotVbhVars ("stock-abl-avb2");
     return;
+  }
+
+  if (RotInfo.HasVbh) {
+    CONST CHAR8 *AlgName =
+      ((RotInfo.VbhAlgorithmType >= 4U) && (RotInfo.VbhAlgorithmType <= 6U))
+        ? "sha512"
+        : "sha256";
+    AsciiStrCpyS (OemRotVbhSourceStr, sizeof (OemRotVbhSourceStr),
+                  (RotInfo.VbhSourceName[0] != '\0') ? RotInfo.VbhSourceName : "unknown");
+    OemRotBytesToHex (RotInfo.VbhSha256, sizeof (RotInfo.VbhSha256),
+                      OemRotVbhSha256Str, sizeof (OemRotVbhSha256Str));
+    AsciiSPrint (OemRotVbhSizeStr, sizeof (OemRotVbhSizeStr), "%u",
+                 RotInfo.VbhTotalSize);
+    AsciiSPrint (OemRotVbhSlicesStr, sizeof (OemRotVbhSlicesStr), "%u",
+                 RotInfo.VbhSliceCount);
+    AsciiStrCpyS (OemRotVbhAlgStr, sizeof (OemRotVbhAlgStr), AlgName);
+  } else {
+    ResetOemRotVbhVars ("none");
   }
 
   if (!RotInfo.HasPublicKey) {
@@ -4842,6 +4883,28 @@ CmdOemVerifyOemRot (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
   AsciiSPrint (Line, sizeof (Line), "frs_devinfo: %a", OemRotFrsStr);
   SendFastbootInfoLine (Line);
 
+  if (RotInfo.HasVbh) {
+    CHAR8       VbhHex[65];
+    CONST CHAR8 *AlgName =
+      ((RotInfo.VbhAlgorithmType >= 4U) && (RotInfo.VbhAlgorithmType <= 6U))
+        ? "sha512"
+        : "sha256";
+    OemRotBytesToHex (RotInfo.VbhSha256, sizeof (RotInfo.VbhSha256),
+                      VbhHex, sizeof (VbhHex));
+    AsciiSPrint (Line, sizeof (Line),
+                 "vbh_source: %a (size=%u, slices=%u, alg=%a, chain_keys=%a)",
+                 (RotInfo.VbhSourceName[0] != '\0') ? RotInfo.VbhSourceName : "unknown",
+                 RotInfo.VbhTotalSize,
+                 RotInfo.VbhSliceCount,
+                 AlgName,
+                 RotInfo.VbhAllChainKeysMatch ? "match" : "mismatch");
+    SendFastbootInfoLine (Line);
+    AsciiSPrint (Line, sizeof (Line), "vbh_sha256: %a", VbhHex);
+    SendFastbootInfoLine (Line);
+  } else {
+    SendFastbootInfoLine ("vbh_source: none");
+  }
+
   if (RotInfo.NoAvbOrangeActive) {
     SendFastbootInfoLine ("result: PASS (NO_AVB ORANGE active)");
     FastbootOkay ("NO_AVB ORANGE PASS");
@@ -5537,6 +5600,60 @@ CmdOemBootWdog (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
     AsciiSPrint (RspBuf, sizeof (RspBuf), "boot-wdog: %a", BootWdogVarStr);
     FastbootOkay (RspBuf);
   }
+}
+
+STATIC VOID
+CmdOemMigrateGpt (CONST CHAR8 *Arg, VOID *Data, UINT32 Sz)
+{
+  CHAR8        ArgBuf[64];
+  CONST CHAR8  *Ptr;
+  BOOLEAN      DryRun = FALSE;
+  CHAR8        Summary[MAX_RSP_SIZE] = "";
+  EFI_STATUS   Status;
+
+  (VOID)Data;
+  (VOID)Sz;
+
+  Ptr = OemArgTrim (Arg, ArgBuf, sizeof (ArgBuf));
+  if (*Ptr != '\0') {
+    if ((AsciiStriCmp (Ptr, "dry-run") == 0) ||
+        (AsciiStriCmp (Ptr, "--dry-run") == 0)) {
+      DryRun = TRUE;
+    } else if ((AsciiStriCmp (Ptr, "apply") != 0) &&
+               (AsciiStriCmp (Ptr, "--apply") != 0)) {
+      FastbootFail ("Usage: fastboot oem migrate-gpt [dry-run|apply]");
+      return;
+    }
+  }
+
+  Status = MigrateLegacyHoleGptToRenamed (DryRun, FastbootGptInfoCallback,
+                                          Summary, sizeof (Summary));
+  if (Status == EFI_ALREADY_STARTED) {
+    FastbootInfo ((Summary[0] != '\0') ? Summary : "Already migrated");
+    FastbootOkay ("");
+    return;
+  }
+  if (EFI_ERROR (Status)) {
+    FastbootFail ((Summary[0] != '\0') ? Summary : "Legacy GPT migration failed");
+    return;
+  }
+
+  if (!DryRun) {
+    Status = ReenumeratePartTable ();
+    if (EFI_ERROR (Status)) {
+      FastbootFail ("GPT written but ReenumeratePartTable failed; reboot to apply");
+      return;
+    }
+    InvalidateSuperPartitionCache ();
+    RefreshTrailingBootVars ();
+    RefreshFastbootTrailingBootInfo ();
+    RefreshFastbootSuperInfo ();
+  }
+
+  if (Summary[0] != '\0') {
+    FastbootInfo (Summary);
+  }
+  FastbootOkay ("");
 }
 
 STATIC VOID
@@ -6911,6 +7028,9 @@ CmdOemUnlockGo (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
 }
 #endif
 
+/* Build-time auto-generated `oem help` command handler and help table */
+#include "FastbootOemHelpGen.h"
+
 /* Registers all Stock commands, Publishes all stock variables
  * and partitiion sizes. base and size are the respective parameters
  * to the Fastboot Buffer used to store the downloaded image for flashing
@@ -6997,6 +7117,8 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
       {"oem boot-wdog", CmdOemBootWdog},
       {"oem avb2-passthrough", CmdOemAvb2Passthrough},
       {"oem noavb-orange", CmdOemNoAvbOrange},
+      {"oem migrate-gpt", CmdOemMigrateGpt},
+      {"oem help", CmdOemHelp},
 #if HIBERNATION_SUPPORT_NO_AES
       {"oem golden-snapshot", CmdGoldenSnapshot},
 #endif
@@ -7056,6 +7178,11 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
   FastbootPublishVar ("oem-rot-os-ver", OemRotOsVerStr);
   FastbootPublishVar ("oem-rot-spl", OemRotSplStr);
   FastbootPublishVar ("oem-rot-frs", OemRotFrsStr);
+  FastbootPublishVar ("oem-rot-vbh-source", OemRotVbhSourceStr);
+  FastbootPublishVar ("oem-rot-vbh-sha256", OemRotVbhSha256Str);
+  FastbootPublishVar ("oem-rot-vbh-size", OemRotVbhSizeStr);
+  FastbootPublishVar ("oem-rot-vbh-slices", OemRotVbhSlicesStr);
+  FastbootPublishVar ("oem-rot-vbh-alg", OemRotVbhAlgStr);
   if (MultiSlotBoot) {
     FastbootPublishVar ("has-slot:kernel_boot", "yes");
     FastbootPublishVar ("partition-type:kernel_boot_a", "raw");
@@ -7125,6 +7252,7 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
   FastbootPublishVar ("version-baseband", DevInfoPtr->radio_version);
   FastbootPublishVar ("pabl-fb-version", PABL_FB_VERSION_NAME);
   FastbootPublishVar ("pabl-fb-version-code", PABL_FB_VERSION_CODE_STR);
+  FastbootPublishVar ("pabl-fb-device", PABL_FB_DEVICE_SPEC);
   BatterySocOk = TargetBatterySocOk (&BatteryVoltage);
   AsciiSPrint (StrBatteryVoltage, sizeof (StrBatteryVoltage), "%d",
                BatteryVoltage);

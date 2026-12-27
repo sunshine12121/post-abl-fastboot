@@ -1435,6 +1435,13 @@ EFI_STATUS InspectNoAvbOemRot (
     OutInfo->HasPublicKey = TRUE;
     OutInfo->FromOemPartition = TRUE;
     OutInfo->TrailingBootPkMatchesOem = TRUE;
+    OutInfo->HasVbh = TRUE;
+    OutInfo->VbhAllChainKeysMatch = TRUE;
+    OutInfo->VbhAlgorithmType = 2U;
+    OutInfo->VbhSliceCount = 4U;
+    OutInfo->VbhTotalSize = 17664U;
+    OutInfo->VbhCmdlineDigestLen = 32U;
+    snprintf (OutInfo->VbhSourceName, sizeof (OutInfo->VbhSourceName), "avb2-live-chain");
     return EFI_SUCCESS;
   }
   if (strcmp (gCfg.TrailingBootOemKey, "mismatch") == 0) {
@@ -1676,6 +1683,8 @@ static void ResetAndRedrawMenu (void) {
   } else if (strcmp (gCfg.SceneMode, "fastboot_declined") == 0) {
     gSuppressFbSerial = FALSE;
     ConsumePostAblOneShotAndInitCfg (&oneShot);
+    SetLicenseTermsLanguage (PABL_UI_LANG_ZH);
+    PablI18nSetLanguage (GetLicenseTermsLanguage ());
     SetLicenseTermsDeclined (TRUE);
     DisplayFastbootMenu ();
     if (gActiveKeyCallback) {
@@ -1804,7 +1813,13 @@ static void EmitStateJson (BOOLEAN Ok, const char *ErrMsg) {
   printf (",\"width\":%u,\"height\":%u", gCfg.Width, gCfg.Height);
   printf (",\"display_mode\":%s", (gCfg.Width < gCfg.Height) ? "\"portrait\"" : "\"horizontal\"");
   printf (",\"scale_factor\":%u,\"max_cols\":%u,\"max_rows\":%u", sf, maxCols, maxRows);
-  printf (",\"ui_language\":%u,\"primary_boot_target\":%u", PablI18nGetLanguage (), GetPrimaryBootTarget ());
+  OPTION_MENU_INFO *activeMenu = (OPTION_MENU_INFO *)gActiveKeyContext;
+  UINT8 activeLang = ((activeMenu != NULL) &&
+                      (activeMenu->Info.MenuType == DISPLAY_MENU_LICENSE_TERMS))
+                         ? GetLicenseTermsLanguage ()
+                         : PablI18nGetLanguage ();
+  printf (",\"ui_language\":%u,\"active_ui_language\":%u,\"primary_boot_target\":%u",
+          GetUiLanguage (), activeLang, GetPrimaryBootTarget ());
   printf (",\"terms_accepted\":%s,\"terms_declined\":%s,\"terms_delay_elapsed\":%s",
           IsLicenseTermsAccepted () ? "true" : "false",
           IsLicenseTermsDeclined () ? "true" : "false",

@@ -66,6 +66,15 @@ eval "$(python3 "${SCRIPT_DIR}/device_config.py" --device "${DEVICE_SPEC}" --she
 
 BUILD_SOC="${CFG_SOC}"
 TARGET_DEVICE="${CFG_DEVICE}"
+
+if [ "${CFG_NEEDS_FW_EXTRACT:-0}" = "1" ] && \
+   [ ! -d "${REPO_WIN}/src_overlay/Platforms/${CFG_PACKAGE}/Device/${TARGET_DEVICE}/Binaries" ]; then
+    if ! python3 "${SCRIPT_DIR}/extract_dxe.py" --device "${CFG_DEVICE_SPEC}" --skip-if-cached; then
+        echo "ERROR: Missing or stale extracted DXE middleware for ${CFG_DEVICE_SPEC} (baseline: ${CFG_FW_BASELINE})." >&2
+        echo "       Run first: python3 scripts/extract_dxe.py --device ${CFG_DEVICE_SPEC} --firmware <stock_rom_or_seed_archive>" >&2
+        exit 1
+    fi
+fi
 BUILD_TARGET="${BUILD_TARGET:-DEBUG}"
 BUILD_FLAVOR="${BUILD_FLAVOR:-nosb}"
 BUILD_VARIANT="${BUILD_VARIANT:-$(printf '%s_%s' "${BUILD_FLAVOR}" "${BUILD_TARGET}" | tr '[:upper:]' '[:lower:]')}"
@@ -78,7 +87,7 @@ CLO_ABL_REPO="${CLO_ABL_REPO:-https://git.codelinaro.org/clo/la/abl/tianocore/ed
 CLO_ABL_TAG="${CLO_ABL_TAG:-KERNEL.PLATFORM.4.0.r1-15000-kernel.0}"
 CLO_ABL_COMMIT="${CLO_ABL_COMMIT:-c63d5920b04d93c182adeb764d8befa796406ae6}"
 CLO_DIR="${WORK_DIR}/clo_abl_edk2"
-EXPORT_PATCH="${EXPORT_PATCH:-1}"
+EXPORT_PATCH="${EXPORT_PATCH:-0}"
 
 mkdir -p "${WORK_DIR}/.nuget/packages" "${OUT_DIR}" "${COMMON_OUT}" "${IMAGES_OUT}" "${INTERMEDIATES_OUT}"
 export TMPDIR="${TMPDIR:-/tmp}"
@@ -188,7 +197,6 @@ echo "[0.5/6] Building freestanding AArch64 no_avb_preinit helper..."
 PREINIT_SRC="${REPO_WIN}/scripts/no_avb_preinit.c"
 PREINIT_ELF="${WORK_DIR}/no_avb_preinit.elf"
 PREINIT_HDR_TMP="${WORK_DIR}/NoAvbPreInitBlob.h.tmp"
-PREINIT_HDR_DST="${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Library/BootLib/NoAvbPreInitBlob.h"
 aarch64-linux-gnu-gcc -nostdlib -static -Os -ffreestanding -fno-builtin \
     -fno-pie -no-pie -fno-stack-protector -fno-ident \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
@@ -224,16 +232,9 @@ lines.extend([
 with open(hdr_path, "wb") as f:
     f.write("\n".join(lines).encode("ascii"))
 EOF
-if [ ! -f "${PREINIT_HDR_DST}" ] || ! cmp -s "${PREINIT_HDR_TMP}" "${PREINIT_HDR_DST}"; then
-    cp -f "${PREINIT_HDR_TMP}" "${PREINIT_HDR_DST}"
-    echo "      Updated NoAvbPreInitBlob.h ($(wc -c < "${PREINIT_ELF}") bytes)."
-else
-    echo "      NoAvbPreInitBlob.h unchanged ($(wc -c < "${PREINIT_ELF}") bytes)."
-fi
 
 echo "[0.6/6] Generating FastbootVersionInfo.h (VERSION + commit count + Git SHA1)..."
 FB_VER_TMP="${WORK_DIR}/FastbootVersionInfo.h.tmp"
-FB_VER_DST="${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Library/BootLib/FastbootVersionInfo.h"
 IS_SHALLOW="$(git -C "${REPO_WIN}" -c safe.directory="${REPO_WIN}" rev-parse --is-shallow-repository 2>/dev/null || echo "true")"
 if [ "${IS_SHALLOW}" = "true" ] && [ "${ALLOW_SHALLOW_VERSION:-0}" != "1" ]; then
     echo "ERROR: Shallow git clone detected; fetch-depth=0 is required for commit-count versionCode (or set ALLOW_SHALLOW_VERSION=1)." >&2
@@ -271,21 +272,31 @@ cat > "${FB_VER_TMP}" <<EOF
 #define PABL_FB_GIT_SHA1         "${GIT_SHA1}"
 #define PABL_FB_BUILD_DATE       "${BUILD_DATE}"
 #define PABL_FB_VERSION_STR      "${PABL_FB_VERSION_STR}"
+#define PABL_FB_DEVICE_SPEC      "${CFG_DEVICE_SPEC}"
+#define PABL_FB_DEVICE_NAME      "${TARGET_DEVICE}"
 
 #endif /* __FASTBOOT_VERSION_INFO_H__ */
 EOF
-if [ ! -f "${FB_VER_DST}" ] || ! cmp -s "${FB_VER_TMP}" "${FB_VER_DST}"; then
-    cp -f "${FB_VER_TMP}" "${FB_VER_DST}"
-    echo "      Updated FastbootVersionInfo.h: ${PABL_FB_VERSION_STR}"
-else
-    echo "      FastbootVersionInfo.h unchanged: ${PABL_FB_VERSION_STR}"
-fi
 
 echo "[0.7/6] Generating PABL i18n string tables and 24x24 1-bit CJK glyph subset..."
 python3 "${REPO_WIN}/scripts/gen_pabl_i18n.py" \
     --input "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Resources/pabl_i18n.json" \
     --ids-out "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Include/Library/PablI18nIds.h" \
     --data-out "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Library/PablI18nLib/PablI18nData.h"
+
+echo "[0.75/6] Generating NO_AVB stock VBH baseline header from device profile..."
+VBH_HDR_TMP="${WORK_DIR}/NoAvbStockVbh.h.tmp"
+python3 "${REPO_WIN}/scripts/gen_noavb_vbh_header.py" \
+    --device "${DEVICE_SPEC}" --out "${VBH_HDR_TMP}"
+
+echo "[0.8/6] Generating build-time Fastboot 'oem help' command handler..."
+HELP_HDR_TMP="${WORK_DIR}/FastbootOemHelpGen.h.tmp"
+python3 "${REPO_WIN}/scripts/gen_fastboot_oem_help.py" \
+    --device "${DEVICE_SPEC}" \
+    --spec "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Resources/fastboot_help.json" \
+    --fastboot-cmds "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Library/FastbootLib/FastbootCmds.c" \
+    --oem-dir "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Library/OemPlatformLib" \
+    --out "${HELP_HDR_TMP}"
 
 if [ "${NEED_CLEAN}" -eq 1 ]; then
     echo "[1/6] Clean sync: Silicon/QC/${CFG_SILICON}, ${CFG_PACKAGE}, QcomModulePkg (${CLO_ABL_TAG}), Build/${CFG_PACKAGE}, and src_overlay..."
@@ -301,7 +312,13 @@ if [ "${NEED_CLEAN}" -eq 1 ]; then
     fi
     sync_qcom_clo_baseline
     if command -v rsync >/dev/null 2>&1; then
-        rsync -a --exclude=patches "${REPO_WIN}/src_overlay/." .
+        rsync -a \
+            --exclude=patches \
+            --exclude='Platforms/QcomModulePkg/Library/BootLib/FastbootVersionInfo.h' \
+            --exclude='Platforms/QcomModulePkg/Library/BootLib/NoAvbPreInitBlob.h' \
+            --exclude='Platforms/QcomModulePkg/Library/avb/NoAvbStockVbh.h' \
+            --exclude='Platforms/QcomModulePkg/Library/FastbootLib/FastbootOemHelpGen.h' \
+            "${REPO_WIN}/src_overlay/." .
     else
         cp -a "${REPO_WIN}/src_overlay/." .
         rm -rf "${MU_DIR}/patches"
@@ -312,7 +329,13 @@ else
         sync_qcom_clo_baseline
     fi
     if command -v rsync >/dev/null 2>&1; then
-        rsync -a --exclude=patches "${REPO_WIN}/src_overlay/." .
+        rsync -a \
+            --exclude=patches \
+            --exclude='Platforms/QcomModulePkg/Library/BootLib/FastbootVersionInfo.h' \
+            --exclude='Platforms/QcomModulePkg/Library/BootLib/NoAvbPreInitBlob.h' \
+            --exclude='Platforms/QcomModulePkg/Library/avb/NoAvbStockVbh.h' \
+            --exclude='Platforms/QcomModulePkg/Library/FastbootLib/FastbootOemHelpGen.h' \
+            "${REPO_WIN}/src_overlay/." .
     else
         cp -au "${REPO_WIN}/src_overlay/." .
         rm -rf "${MU_DIR}/patches"
@@ -336,6 +359,58 @@ if [ -f "${REPO_WIN}/src_overlay/${FDF_PATH}" ]; then
     fi
 fi
 
+# Overlay untracked local extracted DXE middleware cache (if present) without dirtying src_overlay/.
+LOCAL_EXTRACTED_DIR="${REPO_WIN}/extracted/${BUILD_SOC}/${TARGET_DEVICE}"
+if [ -d "${LOCAL_EXTRACTED_DIR}" ]; then
+    echo "      Overlaying cached local extracted middleware from extracted/${BUILD_SOC}/${TARGET_DEVICE}..."
+    mkdir -p "Platforms/${CFG_PACKAGE}/Device/${TARGET_DEVICE}"
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a \
+            --exclude='.extract_stamp.json' \
+            --exclude='extraction_report.json' \
+            --exclude='*.inc' \
+            --exclude='Library' \
+            "${LOCAL_EXTRACTED_DIR}/." "Platforms/${CFG_PACKAGE}/Device/${TARGET_DEVICE}/"
+    else
+        cp -a "${LOCAL_EXTRACTED_DIR}/." "Platforms/${CFG_PACKAGE}/Device/${TARGET_DEVICE}/"
+        rm -f "Platforms/${CFG_PACKAGE}/Device/${TARGET_DEVICE}/.extract_stamp.json" \
+              "Platforms/${CFG_PACKAGE}/Device/${TARGET_DEVICE}/extraction_report.json"
+    fi
+fi
+
+# Install build-time generated headers directly into the WSL2 workspace so they never dirty src_overlay/.
+PREINIT_HDR_DST="${MU_DIR}/Platforms/QcomModulePkg/Library/BootLib/NoAvbPreInitBlob.h"
+if [ ! -f "${PREINIT_HDR_DST}" ] || ! cmp -s "${PREINIT_HDR_TMP}" "${PREINIT_HDR_DST}"; then
+    cp -f "${PREINIT_HDR_TMP}" "${PREINIT_HDR_DST}"
+    echo "      Updated NoAvbPreInitBlob.h in workspace ($(wc -c < "${PREINIT_ELF}") bytes)."
+else
+    echo "      NoAvbPreInitBlob.h unchanged in workspace ($(wc -c < "${PREINIT_ELF}") bytes)."
+fi
+
+FB_VER_DST="${MU_DIR}/Platforms/QcomModulePkg/Library/BootLib/FastbootVersionInfo.h"
+if [ ! -f "${FB_VER_DST}" ] || ! cmp -s "${FB_VER_TMP}" "${FB_VER_DST}"; then
+    cp -f "${FB_VER_TMP}" "${FB_VER_DST}"
+    echo "      Updated FastbootVersionInfo.h in workspace: ${PABL_FB_VERSION_STR}"
+else
+    echo "      FastbootVersionInfo.h unchanged in workspace: ${PABL_FB_VERSION_STR}"
+fi
+
+VBH_HDR_DST="${MU_DIR}/Platforms/QcomModulePkg/Library/avb/NoAvbStockVbh.h"
+if [ ! -f "${VBH_HDR_DST}" ] || ! cmp -s "${VBH_HDR_TMP}" "${VBH_HDR_DST}"; then
+    cp -f "${VBH_HDR_TMP}" "${VBH_HDR_DST}"
+    echo "      Updated NoAvbStockVbh.h in workspace ($(grep -E 'PABL_NO_AVB_STOCK_VBH_(ENABLED|SIZE|OS_VERSION|SECURITY_PATCH)' "${VBH_HDR_TMP}" | tr '\n' ' '))."
+else
+    echo "      NoAvbStockVbh.h unchanged in workspace."
+fi
+
+HELP_HDR_DST="${MU_DIR}/Platforms/QcomModulePkg/Library/FastbootLib/FastbootOemHelpGen.h"
+if [ ! -f "${HELP_HDR_DST}" ] || ! cmp -s "${HELP_HDR_TMP}" "${HELP_HDR_DST}"; then
+    cp -f "${HELP_HDR_TMP}" "${HELP_HDR_DST}"
+    echo "      Updated FastbootOemHelpGen.h in workspace."
+else
+    echo "      FastbootOemHelpGen.h unchanged in workspace."
+fi
+
 if [ "${EXPORT_PATCH}" -eq 1 ]; then
     echo "[2/6] Exporting QcomModulePkg patch (delta vs CLO ${CLO_ABL_TAG})..."
     mkdir -p "${REPO_WIN}/src_overlay/patches"
@@ -343,6 +418,11 @@ if [ "${EXPORT_PATCH}" -eq 1 ]; then
     : > "${PATCH_TMP}"
     if [ -d "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg" ]; then
         while IFS= read -r rel; do
+            case "${rel}" in
+                Library/BootLib/FastbootVersionInfo.h|Library/BootLib/NoAvbPreInitBlob.h|Library/avb/NoAvbStockVbh.h|Library/FastbootLib/FastbootOemHelpGen.h)
+                    continue
+                    ;;
+            esac
             clo_f="${CLO_DIR}/QcomModulePkg/${rel}"
             cur_f="Platforms/QcomModulePkg/${rel}"
             if [ -f "${clo_f}" ]; then
@@ -358,40 +438,15 @@ else
 fi
 
 echo "[3/6] Initializing required submodules..."
-SUBMODS=(
-    "Binaries"
-    "Common/MU_OEM_SAMPLE"
-    "Common/MU"
-    "Features/CONFIG"
-    "Features/DFCI"
-    "MU_BASECORE"
-    "Platforms/OpensslPkg/Library/OpensslLib/openssl"
-    "Platforms/MbedTlsPkg/Library/MbedTlsLib/mbedtls"
-    "Platforms/CranePkg"
-)
-if [ -n "${CFG_EXTRA_SUBMODULES}" ]; then
-    for extra_sm in ${CFG_EXTRA_SUBMODULES}; do
-        SUBMODS+=("${extra_sm}")
-    done
-fi
-NEED_SETUP=0
-for sm in "${SUBMODS[@]}"; do
-    if [ ! -e "${sm}/.git" ]; then
-        NEED_SETUP=1
-        break
-    fi
-done
-
-if [ "${NEED_SETUP}" -eq 1 ]; then
-    if ! python3 "${CFG_PLATFORM_BUILD}" --setup; then
-        echo "stuart --setup returned non-zero; falling back to per-submodule init..."
-        for sm in "${SUBMODS[@]}"; do
-            if [ ! -e "${sm}/.git" ]; then
-                git submodule update --init --depth 1 "${sm}" || git submodule update --init "${sm}"
-            fi
-        done
-        git submodule update --init --recursive --depth 1 MU_BASECORE Common/MU Common/MU_OEM_SAMPLE Features/CONFIG Features/DFCI || \
-            git submodule update --init --recursive MU_BASECORE Common/MU Common/MU_OEM_SAMPLE Features/CONFIG Features/DFCI
+if [ "${USE_STUART_SETUP:-0}" = "1" ]; then
+    python3 "${CFG_PLATFORM_BUILD}" --setup
+else
+    if [ -n "${CFG_EXTRA_SUBMODULES}" ]; then
+        WORK_DIR="${WORK_DIR}" MU_ALOHA_COMMIT="${MU_ALOHA_COMMIT}" \
+            bash "${SCRIPT_DIR}/init_mu_submodules.sh" --extra "${CFG_EXTRA_SUBMODULES}"
+    else
+        WORK_DIR="${WORK_DIR}" MU_ALOHA_COMMIT="${MU_ALOHA_COMMIT}" \
+            bash "${SCRIPT_DIR}/init_mu_submodules.sh"
     fi
 fi
 
@@ -482,7 +537,8 @@ EOF
         -o "${PACKED_IMG}" \
         --pagesize "${CFG_BOOTIMG_PAGESIZE}" \
         --os_version "${CFG_BOOTIMG_OS_VER}" \
-        --os_patch_level "${CFG_BOOTIMG_OS_PATCH}"
+        --os_patch_level "${CFG_BOOTIMG_OS_PATCH}" \
+        --cmdline "${CFG_BOOTIMG_CMDLINE}"
 else
     python3 PythonLibs/mkbootimg.py \
         --header_version "${CFG_BOOTIMG_HV}" \
@@ -490,12 +546,12 @@ else
         -o "${PACKED_IMG}" \
         --pagesize "${CFG_BOOTIMG_PAGESIZE}" \
         --os_version "${CFG_BOOTIMG_OS_VER}" \
-        --os_patch_level "${CFG_BOOTIMG_OS_PATCH}"
+        --os_patch_level "${CFG_BOOTIMG_OS_PATCH}" \
+        --cmdline "${CFG_BOOTIMG_CMDLINE}"
 fi
 
 # Clean stale legacy flat outputs in output/
 rm -f "${OUT_DIR}"/uefi_tb522_nosb_v*.img \
-      "${OUT_DIR}/uefi_rm10_repro_v3.img" \
       "${OUT_DIR}"/SM8750_EFI_*_NOSB.fd \
       "${OUT_DIR}/tb522_sm8750_mojito.dtb" \
       "${OUT_DIR}/pabl_ota_bridge.zip" \

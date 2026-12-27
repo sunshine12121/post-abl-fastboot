@@ -2,7 +2,7 @@
 
 [返回 README](../../README.md) | [平台适配与底层补丁](../platform-adaptation.md)
 
-本文档面向需要在高通 SM8750（`PakalaPkg`）及其他高通平台上适配 PABL-FB（Post-ABL Fastboot）与 `android_ota` 桥接模块的新机型开发者，按真实移植顺序说明从原厂固件解包、内存映射对齐、Post-ABL DXE 二进制补丁逆向、厂商库接入、声明式档案创建、OTA 空洞映射配置到编译校验与安全试机的完整流程。
+本文档面向需要在高通 SM8750（`PakalaPkg`）及其他高通平台上适配 PABL-FB（Post-ABL Fastboot）与 `android_ota` 桥接模块的新机型开发者，按真实移植顺序说明从原厂固件解包、内存映射对齐、Post-ABL DXE 二进制补丁逆向、厂商库接入、声明式档案创建、NO_AVB 分区表重命名布局到编译校验与安全试机的完整流程。
 
 > [!CAUTION]
 > **未经对目标版本原厂固件逆向验证前，严禁跨版本或跨机型直接套用 `SPMIDxe`、`PmicDxe`、`EXFG` 或 `QcomChargerDxeLA` 的二进制补丁偏移；错误的 PMIC / SPMI 寄存器写入或失控的充电/温控行为可能导致供电异常甚至永久损坏设备硬件。**
@@ -19,6 +19,26 @@
 - `gpt_main4.bin` / `rawprogram4.xml`（以及 `rawprogram0.xml`~`rawprogram5.xml`）：用于核对 UFS 各 LUN 的分区表结构、`misc`/`logfs` 位置，以及 `vbmeta_a`/`pvmfw_a`/`pvmfw_b` 在 LUN4 上的精确 LBA 区间。
 
 仓库提供 `scripts/unpack_and_extract.py` 作为 `parse_fvs()` 与 `parse_fdt_nodes()` 的参考实现，可从 `uefi.elf` 解包全部 outer/inner FV 中的 FFS 模块、PE32 驱动、DEPEX、RawFiles 与 `xbl_config.elf` 设备树参数。
+
+针对体积往往超过 10 GiB 的 `.tgz` / `.tar.gz` 压缩线刷包（如小米 Fastboot 线刷包），无需将整个压缩档或 `super.img` 解压落盘，可直接使用 `scripts/firmware_archive.py` 或原生 `tar -xzf` 流式按需提取并提前终止解压：
+
+```powershell
+# 跨平台通用工具：仅提取 DXE 构建所需的 uefi.elf 与 vendor_boot.img（命中后立即停止，耗时不足 1 秒）
+python scripts\firmware_archive.py --archive <rom.tgz> --out-dir extracted_rom_min --preset dxe
+
+# 新机型移植阶段：一次性提取全部轻量适配镜像与分区表 XML（全程跳过 super.img，零整包落盘）
+python scripts\firmware_archive.py --archive <rom.tgz> --out-dir extracted_rom_port --preset adaptation
+
+# 等价原生命令（Windows PowerShell / System32 bsdtar，-q 在匹配齐目标后立即终止读取）：
+New-Item -ItemType Directory -Force extracted_rom_min | Out-Null
+tar -xzf <rom.tgz> -C extracted_rom_min --strip-components=2 -q "*/images/uefi.elf" "*/images/vendor_boot.img"
+```
+
+```bash
+# 等价原生命令（Linux / WSL2 GNU tar，--occurrence=1 在匹配齐目标后立即终止读取）：
+mkdir -p extracted_rom_min
+tar -xzf <rom.tgz> -C extracted_rom_min --strip-components=2 --wildcards --occurrence=1 '*/images/uefi.elf' '*/images/vendor_boot.img'
+```
 
 ## 2. 内存映射与 `PlatformMemoryMapLib` / `PlatformConfigurationMapLib` 对齐
 
@@ -44,9 +64,10 @@
    - 按 `scripts/unpack_and_extract.py` 中的 `QCOM_INF_PATHS` 映射表，从目标机型的 `uefi.elf` 中逐一提取每个驱动的 PE32（`.efi`）与 `DXE_DEPEX`（`.depex`），生成对应 `.inf` 及 `DXE.dsc.inc`、`DXE.inc`。
    - 常规 Post-ABL 适配不加载 `GlinkDxe`（GUID `7942a7eb-b7d5-4e2e-b908-831e4de55b58`），以避免在 `ExitBootServices` 阶段触发冲突。
    - 若设备使用外置 I2C 电量计或需要电压/充电阈值检查，需同步提取 `EXFG`（或同类电量计驱动）、`QcomChargerDxeLA` 与 `ChargerExDxe`，并按原厂 `APRIORI` 顺序编排 `APRIORI.inc`（如 `I2CDxe` -> `EXFG` -> `SPMIDxe` -> `PmicDxe` -> `UsbPwrCtrlDxe` -> `QcomChargerDxeLA` -> `ChargerExDxe` -> `UsbfnDwc3Dxe`）。
-   - 核对 `FontDxe`（GUID `ed15ffd5-bc96-4107-9118-95366600188e`）是否存在于原厂 `uefi.elf`：若缺失（例如 Xiaomi 15 与 Xiaomi 15 Pro 原厂均未打包 `FontDxe`），可从同 SoC 已建档机型（如 `nubia-rm10` 或 `xiaomi-haotian`）复用纯 HII 位图字体驱动 `FontDxe`，并在 `APRIORI.inc` 中置于 `HiiDatabaseDxe` 之后、`BdsDxe` 之前。
+   - 核对 `FontDxe`（GUID `ed15ffd5-bc96-4107-9118-95366600188e`）是否存在于原厂 `uefi.elf`：若原厂未打包 `FontDxe`（例如小米 SM8750 系列机型），必须直接引用仓库内置的开源实现 `AndromedaPkg/Driver/FontDxe/FontDxe.inf`（注册 `sysfont2x`..`sysfont8x` HII 窄体 ASCII 字库），并在 `APRIORI.inc` 中置于 `HiiDatabaseDxe` 之后、`BdsDxe` 之前，禁止从其他机型复制闭源 `FontDxe.efi`。
+   - Android 原厂固件不含 ACPI 表时，`ACPI/DSDT.aml` 直接使用 36 字节开源合法 ACPI `DSDT` 头部桩，禁止从第三方 WoA 或 MTP 包复制闭源 `DSDT.aml`。
 3. 配置显示面板与分辨率：
-   - 从 `uefi.elf` 的 `FREEFORM` 段提取全部 `Panel_*.xml`、`sprconfig_*.xml`、`PanelSimConfig.csv`、`logo1.bmp` 与 `*.cfg` 至 `Binaries/RawFiles/`，并在 `DXE.inc` 中保留原厂 FFS GUID（`uefiplat.cfg` 仅存文件即可，由 `Pakala.fdf` 打包进外层 FV）。
+   - 在设备提取脚本中从 `uefi.elf` 的 `FREEFORM` 段提取全部 `Panel_*.xml`、`sprconfig_*.xml`、`PanelSimConfig.csv`、`logo1.bmp` 与 `*.cfg` 至本地未追踪缓存目录 `extracted/<soc>/<device>/Binaries/RawFiles/`（严禁提交进 Git），并在 `DXE.inc` 中保留原厂 FFS GUID（`uefiplat.cfg` 仅由脚本提取存放即可，由 `Pakala.fdf` 打包进外层 FV）。
    - 查看目标机型面板 XML 中的 `HorizontalActive`、`VerticalActive`、`DSIDSCEnable` 与 `DSIEnableAutoRefresh`，在 `PcdsFixedAtBuild.dsc.inc` 中设置对应的分辨率与字符行列数（列数 `width / 8`、行数 `height / 19` 向下取整，例如 `1200x2670` 对应 `150` 列 x `140` 行）。
 
 ## 4. Post-ABL DXE 二进制兼容性补丁逆向定位
@@ -95,16 +116,15 @@
 - 镜像与 BootShim：`bootshim.uefi_base` / `uefi_size`、`bootimg.header_version`（v3 或 v4）、`pagesize`、`output_image_name`、`intermediate_fd_name` 与 `intermediate_dtb`。
 - 厂商能力配置：`oem_profile`（`library`、各布尔开关、`fastboot_hotkey`、`boot_hw_wdog_guard`）。
 - 自动化校验断言：`verify` 下的 `expected_resolution`、`smbios_tokens`、`abl_product`、`banner_model`、`omitted_dxe_guids`、`required_dxe_guids`、`required_raw_files`、`apriori_order`、`dxe_binary_patches`（逐项校验所有补丁偏移与期望十六进制字节）、`memory_map_checks`、`sec_finder_token`、`dload_cookie_addr` 与 `check_bds_linuxloader_only`。
+- 单一固件基线与本地提取缓存配置：在 `firmware_extract` 中锁定唯一原厂固件基线版本 `baseline_version`、`uefi_elf_sha256`、`android_dtb_sha256`（以及可选的 `vendor_boot_sha256`、`android_dtb_model`、`seed_asset`）、`expected_raw_files_count`、平台共享表 `config/devices/qcom_dxe_guids.json` 之外的新增厂商驱动 GUID 映射 `dxe_guids`，以及所有补丁后驱动的精确哈希 `patched_dxe_sha256`。统一提取脚本 `scripts/extract_dxe.py --device <soc>/<vendor>-<codename>` 会自动读取该机型的 `DXE.dsc.inc` 与 `DXE.inc` 清单，严格按固定偏移打补丁并执行 `.reloc` 与补丁后哈希强校验（不做跨版本启发式偏移探测，无需为新机型另写提取脚本）；提取产物默认写入本地未追踪的 `extracted/<soc>/<device>/` 目录，可配合 `--skip-if-cached` 作为编译中间件由 `scripts/build.sh` 自动叠加至编译工作区，亦可附加 `--export-seed <out.tar.xz>` 导出仅含未打补丁 `uefi.elf` 与 `stock_dtb.dtb` 的最小种子归档。
 
-## 7. 配置 `android_ota` 分区表空洞映射
+## 7. NO_AVB 分区表重命名布局与 `android_ota` 零配置适配
 
-若目标机型采用去除了 `vbmeta_a`、`pvmfw_a`、`pvmfw_b` 的三洞 NO_AVB LUN4 GPT 布局，需要为 `android_ota` 模块补齐内置影子设备预设：
+在零空洞更名布局下，`android_ota` 模块已不再需要按机型在源码中硬编码 LUN4 LBA 空洞表：
 
-1. 从目标机型的 `gpt_main4.bin` 或 `rawprogram4.xml` 查出 `vbmeta_a`、`pvmfw_a`、`pvmfw_b` 的精确 `first_lba` 与 `num_lbas`（sectors），以及 `backup_lba`、`last_usable_lba`、`num_entries` 和紧邻分区范围。
-2. 在 `android_ota/src/lun4_gpt.c` 中新增 `<DEVICE>_GPT_HOLES[]` 常量表、设备别名匹配函数 `is_<device>_alias()`（覆盖设备代号、`ro.product.model` 常见区域 SKU 及 `<soc>/<device>`），并在 `lookup_builtin_preset()` 中注册。
-3. 在 `android_ota/src/test_lun4_gpt.c` 中补充内置别名查找测试、`pabl_parse_gpt_holes_spec()` 解析测试以及基于真实分区邻接几何的合成 GPT4 校验用例（验证三洞通过、原厂分区精确匹配通过、重叠恶意分区拦截）。
-4. 同步更新 `android_ota/module_template/customize.sh` 注释及 `docs/android-ota-bridge.md` 说明。
-5. 若目标机型不需要 LUN4 三洞映射（例如通过其他槽位或无需隐藏这三个分区），`gpt_holes=auto` 对未建档机型自动设为 `0` 洞，仅启用 `boot`/`init_boot` 与 `pinned_partitions` 影子。
+1. 使用 `scripts/gpt_tool.py patch <stock_gpt_main4.bin> --both --fastboot-both`（或配合 `--patch-xml`）直接基于目标机型的原厂 `gpt_main4.bin` 生成零空洞更名 GPT4（`vbmeta_a -> xbmeta_a` 并设为非活动 `TypeGUID`，若机型存在 `pvmfw_a`/`pvmfw_b` 则自动更名为 `qvmfw_a`/`qvmfw_b`）。
+2. `pabld` 在开机后会自动发现 `/dev/block/by-name` 中的 `xbmeta_a`、`qvmfw_a`、`qvmfw_b`，自动对齐其 SELinux 安全上下文并在 `update_engine` 私有命名空间内符号链接回 `vbmeta_a`、`pvmfw_a`、`pvmfw_b`，无需为新机型修改 `android_ota` C 源码或手动填写 `config.conf`。
+3. 如目标机型原厂不存在 `pvmfw` 分区，工具与守护进程均会自动仅处理 `xbmeta_a`；若目标机型为非 NO_AVB 机型（保留原厂 `vbmeta_a`），守护进程自动跳过别名映射，仅保留 `boot`/`init_boot` 与 `pinned_partitions` 影子。
 
 ## 8. 构建、校验与非破坏性试机
 

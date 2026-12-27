@@ -1,6 +1,6 @@
 # Third-Party Open-Source Notices and Excluded Proprietary Assets
 
-Post-ABL Fastboot (PABL-FB) incorporates, modifies, or builds upon several upstream open-source projects, and during its current transition period references or stores certain proprietary firmware assets extracted from stock vendor images.
+Post-ABL Fastboot (PABL-FB) incorporates, modifies, or builds upon several upstream open-source projects, and uses local automated extraction scripts (rather than committing device-specific closed-source binaries to Git) to obtain required proprietary firmware assets from user-supplied stock vendor images.
 
 This document fulfills the attribution, copyright, license, and `NOTICE` retention obligations required by the upstream open-source components, and clarifies the status of excluded third-party proprietary binaries.
 
@@ -11,7 +11,7 @@ This document fulfills the attribution, copyright, license, and `NOTICE` retenti
 | Component | Upstream Source | License(s) | Scope in This Project |
 | --- | --- | --- | --- |
 | CodeLinaro ABL `QcomModulePkg` | `https://git.codelinaro.org/clo/la/abl/tianocore/edk2.git` (`KERNEL.PLATFORM.4.0.r1-15000-kernel.0`) | `BSD-3-Clause-Clear` (primary), `BSD-3-Clause` (The Linux Foundation), `BSD-2-Clause-Patent`, plus embedded third-party libraries below | `src_overlay/Platforms/QcomModulePkg/` & build baseline |
-| TianoCore EDK2 & Microsoft Project Mu (`MU_BASECORE`, `mu_plus`, etc.) | `https://github.com/microsoft/mu_basecore.git` & TianoCore EDK2 | `BSD-2-Clause-Patent` | `src_overlay/Platforms/AndromedaPkg/`, `PlatformBuild.py`, `tools/fastboot_ui_sim/shim/include/edk2_ascii_8x19.h`, build baseline |
+| TianoCore EDK2 & Microsoft Project Mu (`MU_BASECORE`, `mu_plus`, etc.) | `https://github.com/microsoft/mu_basecore.git` & TianoCore EDK2 | `BSD-2-Clause-Patent` | `src_overlay/Platforms/AndromedaPkg/` (including `Driver/FontDxe/Edk2Ascii8x19.h`), `PlatformBuild.py`, `tools/fastboot_ui_sim/shim/include/edk2_ascii_8x19.h`, build baseline |
 | Project Aloha (`mu_aloha_platforms`) | `https://github.com/Project-Aloha/mu_aloha_platforms.git` | `BSD-2-Clause`, `BSD-2-Clause-Patent`, `BSD-3-Clause` (`RamPartitionDxe.c`), `MIT` (`FrameBufferSerialPortLib`, `InitializationUtils.c`, `FbColor.h`) | `src_overlay/Platforms/{AndromedaPkg,PakalaPkg,WaipioPkg}/`, `src_overlay/Silicon/QC/`, `tools/fastboot_ui_sim/`, build baseline |
 | `mu_libufdt` | Project Aloha / FreeBSD Foundation / Semihalf / AOSP `libufdt` | `BSD-2-Clause` | Build-time Device Tree overlay library |
 | AOSP `libavb` | Android Open Source Project (via `QcomModulePkg/Library/avb/libavb`) | `MIT` | `src_overlay/Platforms/QcomModulePkg/Library/avb/libavb/` |
@@ -747,12 +747,13 @@ Full text of the Apache License, Version 2.0:
 
 ## 3. Excluded Third-Party Proprietary Firmware Assets (Not Open-Source)
 
-During the repository's current transition period, device subdirectories under `src_overlay/Platforms/*/Device/*/` and `partition_table/` contain proprietary files extracted from stock OEM firmware packages, including:
+This repository no longer tracks device-specific closed-source binaries or stock firmware extracts (such as device `Binaries/*.efi`, `.depex`, panel `.xml`, `.cfg`, `.csv`, `logo*.bmp`, `DeviceTreeBlob/Android/*.dtb`, closed-source `ACPI/DSDT.aml`, or `partition_table/*.bin`). Instead, automated extraction scripts under `scripts/` extract and patch those components locally from stock firmware packages obtained by the end user:
 
 - Qualcomm Technologies, Inc. closed-source UEFI DXE drivers (`.efi`), dependency expressions (`.depex`), and configuration files (`.cfg`, `.xml`, `.csv`);
-- Device OEM proprietary drivers, display panel configurations, boot logos (`logo*.bmp`), compiled Device Tree Blobs (`DeviceTreeBlob/*.dtb`), ACPI tables (`ACPI/DSDT.aml`), and GPT templates (`partition_table/*.bin`) belonging to Lenovo, Xiaomi, Nubia, or other respective hardware vendors.
+- Device OEM proprietary drivers, display panel configurations, boot logos (`logo*.bmp`), compiled Android Device Tree Blobs (`android-*.dtb`), and GPT templates (`partition_table/*.bin`) belonging to Lenovo, Xiaomi, or other respective hardware vendors;
+- Note: Platform-level static assets under `src_overlay/Platforms/PakalaPkg/Include/` (such as `ACPI/*.aml` with `OEMID=QCOM` and `Resources/RegulatoryLogos.png`) are separate from device-specific extracts and are likewise excluded from PABL-FB's own copyright claims.
 
 **Important Legal Notice**:
-1. These files are **NOT** open-source software and are **EXPLICITLY EXCLUDED** from the project's [LICENSE](LICENSE).
+1. These proprietary assets are **NOT** open-source software and are **EXPLICITLY EXCLUDED** from the project's [LICENSE](LICENSE).
 2. The PABL-FB maintainers and contributors claim no copyright over these files and grant no license to use, copy, modify, or redistribute them. All rights remain with Qualcomm Technologies, Inc. and the respective OEMs.
-3. The project is actively migrating away from storing closed-source DXE binaries in Git toward automated extraction scripts that extract required firmware components locally from stock firmware images obtained by the end user.
+3. New device adaptation Pull Requests must **NOT** commit device-specific closed-source binaries; they must provide an extraction script, declarative device configuration, and the corresponding stock firmware baseline version (see [CONTRIBUTING.md](CONTRIBUTING.md)).

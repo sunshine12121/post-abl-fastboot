@@ -788,6 +788,8 @@ STATIC MENU_MSG_INFO mLicenseTermsMsgInfo[LICENSE_TERMS_LINE_COUNT];
 STATIC UINT64        mLicenseTermsStartMs = 0ULL;
 STATIC UINT32        mLicenseTermsLastRemSec = 0xFFFFFFFFU;
 STATIC BOOLEAN       mLicenseTermsFromFastboot = FALSE;
+STATIC BOOLEAN       mLicenseTermsPersistFailed = FALSE;
+STATIC UINT8         mLicenseTermsLang = PABL_UI_LANG_ZH;
 
 STATIC UINT32
 ComputeLicenseTermsRemainingSec (VOID)
@@ -820,6 +822,33 @@ IsLicenseTermsLaunchedFromFastboot (VOID)
   return mLicenseTermsFromFastboot;
 }
 
+UINT8
+GetLicenseTermsLanguage (VOID)
+{
+  return mLicenseTermsLang;
+}
+
+VOID
+SetLicenseTermsLanguage (IN UINT8 Lang)
+{
+  if (Lang >= PABL_UI_LANG_MAX) {
+    mLicenseTermsLang = PABL_UI_LANG_ZH;
+  } else {
+    mLicenseTermsLang = Lang;
+  }
+}
+
+STATIC VOID
+SetMenuLineFromIdForLang (IN OUT MENU_MSG_INFO *Item,
+                          IN UINT8 Lang,
+                          IN PABL_STR_ID Id)
+{
+  if (Item != NULL) {
+    AsciiStrnCpyS (Item->Msg, sizeof (Item->Msg),
+                   PablStrForLang (Lang, Id), sizeof (Item->Msg) - 1U);
+  }
+}
+
 STATIC VOID
 FormatLicenseTermsAcceptLine (IN OUT MENU_MSG_INFO *Item,
                               IN UINT32 RemainingSec)
@@ -829,11 +858,11 @@ FormatLicenseTermsAcceptLine (IN OUT MENU_MSG_INFO *Item,
   }
   if (RemainingSec > 0U) {
     AsciiSPrint (Item->Msg, sizeof (Item->Msg),
-                 PablStr (STR_TERMS_OPT_ACCEPT_WAIT_FMT),
+                 PablStrForLang (mLicenseTermsLang, STR_TERMS_OPT_ACCEPT_WAIT_FMT),
                  RemainingSec);
     Item->FgColor = BGR_SILVER;
   } else {
-    SetMenuLineFromId (Item, STR_TERMS_OPT_ACCEPT);
+    SetMenuLineFromIdForLang (Item, mLicenseTermsLang, STR_TERMS_OPT_ACCEPT);
     Item->FgColor = BGR_WHITE;
   }
 }
@@ -859,16 +888,21 @@ RenderLicenseTermsScreen (IN OUT OPTION_MENU_INFO *OptionMenuInfo,
   mLicenseTermsMsgInfo[0].ScaleFactorType = BIG_FACTOR;
   mLicenseTermsMsgInfo[0].FgColor = BGR_WHITE;
 
-  SetMenuLineFromId (&mLicenseTermsMsgInfo[1], STR_TERMS_TITLE);
+  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[1], mLicenseTermsLang, STR_TERMS_TITLE);
   mLicenseTermsMsgInfo[1].FgColor = BGR_WHITE;
 
-  SetMenuLineFromId (&mLicenseTermsMsgInfo[2], STR_TERMS_P1);
-  SetMenuLineFromId (&mLicenseTermsMsgInfo[3], STR_TERMS_P2);
+  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[2], mLicenseTermsLang, STR_TERMS_P1);
+  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[3], mLicenseTermsLang, STR_TERMS_P2);
 
-  SetMenuLineFromId (&mLicenseTermsMsgInfo[4], STR_TERMS_HINT);
-  mLicenseTermsMsgInfo[4].FgColor = BGR_WHITE;
+  if (mLicenseTermsPersistFailed) {
+    SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[4], mLicenseTermsLang, STR_TERMS_SAVE_FAILED);
+    mLicenseTermsMsgInfo[4].FgColor = BGR_RED;
+  } else {
+    SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[4], mLicenseTermsLang, STR_TERMS_HINT);
+    mLicenseTermsMsgInfo[4].FgColor = BGR_WHITE;
+  }
 
-  SetMenuLineFromId (&mLicenseTermsMsgInfo[6], STR_TERMS_OPT_DECLINE);
+  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[6], mLicenseTermsLang, STR_TERMS_OPT_DECLINE);
   mLicenseTermsMsgInfo[6].FgColor = BGR_WHITE;
   mLicenseTermsMsgInfo[6].Attribute = OPTION_ITEM;
   mLicenseTermsMsgInfo[6].Action = LICENSE_TERMS_DECLINE;
@@ -877,7 +911,7 @@ RenderLicenseTermsScreen (IN OUT OPTION_MENU_INFO *OptionMenuInfo,
   mLicenseTermsMsgInfo[LICENSE_TERMS_ACCEPT_LINE].Attribute = OPTION_ITEM;
   mLicenseTermsMsgInfo[LICENSE_TERMS_ACCEPT_LINE].Action = LICENSE_TERMS_ACCEPT;
 
-  SetMenuLineFromId (&mLicenseTermsMsgInfo[10], STR_TERMS_OPT_LANG);
+  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[10], mLicenseTermsLang, STR_TERMS_OPT_LANG);
   mLicenseTermsMsgInfo[10].FgColor = BGR_WHITE;
   mLicenseTermsMsgInfo[10].Attribute = OPTION_ITEM;
   mLicenseTermsMsgInfo[10].Action = LICENSE_TERMS_TOGGLE_LANG;
@@ -909,8 +943,11 @@ DisplayLicenseTermsMenu (IN BOOLEAN FromFastbootMenu)
   }
 
   mLicenseTermsFromFastboot = FromFastbootMenu;
+  SetLicenseTermsLanguage (FromFastbootMenu ? PablI18nGetLanguage ()
+                                            : PABL_UI_LANG_ZH);
   mLicenseTermsStartMs = GetTimerCountms ();
   mLicenseTermsLastRemSec = 0xFFFFFFFFU;
+  mLicenseTermsPersistFailed = FALSE;
 
   OptionMenuInfo = &gMenuInfo;
   if (FromFastbootMenu) {
@@ -947,6 +984,24 @@ RefreshLicenseTermsLanguage (IN OPTION_MENU_INFO *OptionMenuInfo)
   SavedIndex = OptionMenuInfo->Info.OptionIndex;
   DrawMenuInit ();
   return RenderLicenseTermsScreen (OptionMenuInfo, SavedIndex);
+}
+
+VOID
+ShowLicenseTermsPersistError (IN OPTION_MENU_INFO *OptionMenuInfo)
+{
+  UINT32 SavedIndex = LICENSE_TERMS_OPTION_NUM;
+
+  if (!IsEnableDisplayMenuFlagSupported ()) {
+    return;
+  }
+
+  if (OptionMenuInfo == NULL) {
+    OptionMenuInfo = &gMenuInfo;
+  }
+  SavedIndex = OptionMenuInfo->Info.OptionIndex;
+  mLicenseTermsPersistFailed = TRUE;
+  DrawMenuInit ();
+  RenderLicenseTermsScreen (OptionMenuInfo, SavedIndex);
 }
 
 VOID

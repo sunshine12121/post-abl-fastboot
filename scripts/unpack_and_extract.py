@@ -12,7 +12,6 @@ TB_DIR = os.path.join(ROOT, "TB522_Readback_+2", "GeekFlashTool_Readback_2026121
 
 OUT_UNPACK = os.path.join(ROOT, "unpacked_uefi_app")
 OUT_TB = os.path.join(ROOT, "extracted_tb522")
-OUT_RM10 = os.path.join(ROOT, "extracted_rm10")
 
 FTYPES = {
     0x01: "RAW", 0x02: "FREEFORM", 0x03: "SEC", 0x04: "PEI_CORE",
@@ -627,5 +626,4 @@ if __name__ == "__main__":
     uapp_entries, _, _ = unpack_uefi_app()
     tb_entries = extract_tb522()
     build_binaries_bundle(OUT_TB, tb_entries, uapp_entries, include_glink=True)
-    build_binaries_bundle(OUT_RM10, uapp_entries, uapp_entries, include_glink=False)
     print("Done unpacking and extracting!")

@@ -18,18 +18,18 @@
 | `sm8750/lenovo-tb522` | Lenovo Legion Tab Y900 13"（TB522FU / mojito） | SM8750 | ✅ |
 | `sm8750/xiaomi-haotian` | Xiaomi 15 Pro（haotian / O2） | SM8750 | ✅ |
 | `sm8750/xiaomi-dada` | Xiaomi 15（dada / O3） | SM8750 | ✅ |
+| `sm8750/xiaomi-warsaw` | Redmi K90 Ultra（warsaw / M332BF） | SM8750 | ✅ |
 | `sm8475/xiaomi-mayfly` | Xiaomi 12S（mayfly / L3S，非 NO_AVB / AVB2 透传参考实现） | SM8475 | ✅ |
-| `sm8750/nubia-rm10` | Nubia RedMagic 10 Pro（NX789S） | SM8750 | / |
 
-✅：完整支持；⌛️：验证中；❌：不支持；`/`：参考实现
+✅：完整支持；⌛️：验证中；❌：不支持
 
 其他厂商或新增机型请参阅下方多设备适配与厂商速查入口。
 
 ## 主要功能
 
 - 三引导目标，可在 PABL-FB, UEFI ESP, Android 三个引导目标之间切换
-  > [!tip]
-  > 还支持按住音量减（小米机型为同时按住音量加和音量减）强制进入 PABL-FB，或通过菜单项、命令行进入指定目标，参阅 [重启矩阵](docs/reboot-matrix.md) 了解完整信息。
+> [!TIP]
+> 还支持按住音量减（小米机型为同时按住音量加和音量减）强制进入 PABL-FB，或通过菜单项、命令行进入指定目标，参阅 [重启矩阵](docs/reboot-matrix.md) 了解完整信息。
 - 直观菜单状态展示：设备信息、引导状态、厂商扩展功能，例如板号和系统版本、电池电压，还支持中/英双语界面
   ![中文模式的 PABL-FB](docs/assets/pabl_menu_zh_cn.png)
 - 增强体验的 USB Fastboot：
@@ -55,16 +55,16 @@
 
 新增高通 SoC 或不同 OEM 机型时，通用核心与各厂商扩展能力完全解耦，可按厂商速查指引快速核对配置与兼容性要点：
 
-- [新设备适配完整指南](docs/adaptation/new-device-guide.md)：从原厂固件解包、内存对齐、DXE 补丁逆向、声明式建档到 OTA 空洞映射的完整移植步骤。
+- [新设备适配完整指南](docs/adaptation/new-device-guide.md)：从原厂固件解包、内存对齐、DXE 补丁逆向、声明式建档到 NO_AVB 分区表重命名布局的完整移植步骤。
 - [联想（Lenovo）设备适配速查](docs/adaptation/lenovo.md)：涵盖已验证的 TB522FU 与 TB710FU 等机型的能力开关差异、联想 DXE 补丁经验与 OTA 布局说明。
-- [小米（Xiaomi）设备适配速查](docs/adaptation/xiaomi.md)：Xiaomi 15 Pro（`haotian`）、Xiaomi 15（`dada`）与 Xiaomi 12S（`mayfly`）的硬件规格、内存隔离、Post-ABL DXE 补丁与试机清单。
+- [小米（Xiaomi）设备适配速查](docs/adaptation/xiaomi.md)：Xiaomi 15 Pro（`haotian`）、Xiaomi 15（`dada`）、Redmi K90 Ultra（`warsaw`）与 Xiaomi 12S（`mayfly`）的硬件规格、内存隔离、Post-ABL DXE 补丁与试机清单。
 - [平台底层适配参考](docs/platform-adaptation.md)：高通平台通用硬件内存布局、帧缓冲日志以及多硅片抽象框架说明。
 
 ## 快速开始
 
 本节指导你从零安装 PABL-FB。
 
-> [!DANGER]
+> [!CAUTION]
 > 在同系统版本与安全补丁级别下，从原厂 Android 刷入本固件以及后续恢复完整原厂引导与分区表均已实机验证支持双向保留用户数据，即使系统更新覆盖了 PABL-FB 也不会导致数据丢失；操作前仍建议自行备份重要个人数据。
 >
 > 操作前必须先备份原厂 `boot` 分区，并尽可能完成关键分区全量备份。
@@ -78,8 +78,9 @@
 1. 刷入当前活动插槽的 `boot`
 2. 修补 GPT4 的主分区表：
    - 根据工具不同，该分区表可能显示为 LUN4 的 `PrimaryGPT` 或者直接显示 `gpt_main4`，先将它读出。
-   - 使用一个分区表编辑器删除其中的 `vbmeta_a`，如有 `pvmfw` 系列分区，则一并删去 `pvmfw_a`, `pvmfw_b`
-   - 保存修补后的分区表文件并重新通过 EDL 刷入
+   - 使用随附的 `scripts/gpt_tool.py`（`noavb-rename` 模式）将 `vbmeta_a` 重命名为 `xbmeta_a`（并设回非活动 TypeGUID），如有 `pvmfw` 系列分区则将 `pvmfw_a`、`pvmfw_b` 分别重命名为 `qvmfw_a`、`qvmfw_b`；该零空洞布局可直接安全配合原厂 Fastboot 或 EDL 刷入（不再建议直接删除分区表项）。
+   - 保存修补后的分区表文件并重新通过 EDL 或原厂 Fastboot（`fastboot flash partition:4`）刷入。
+   - 若你此前已使用旧版删分区打洞布局，升级新版 PABL-FB 或 OTA Bridge 模块时可通过 `customize.sh` 自动备份并迁移，或手动运行 `pabld migrate-gpt --apply` / `fastboot oem migrate-gpt` 完成无损升级。
 3. （可选）如果你的设备的当前系统版本不支持 NO_AVB，则需要更换固件分区：
    - 下载一个老版本刷机包，建议使用 2026 年 2 月之前发布的线刷包
    - 提取其中的 `abl` （可能是 `abl.img` 或 `abl.elf`）和 `xbl`（可能是 `xbl.img` 或 `xbl_s.melf`）并通过 EDL 刷入活动插槽。
@@ -92,7 +93,7 @@
 
 1. 显示 Logo 时闪过加载提示语：
   ![加载提示语](docs/assets/pabl_execution_indicator.png)
-2. 首次启动会弹出非商业许可协议提示页（支持中/英切换，同意条款需等待 10 秒倒计时）；同意后即可进入正常主界面，如不同意可进入「仅限恢复原厂模式」（免关键分区门控放行 `partition:4`、`abl`、`xbl` 与 `raw_boot` 刷回原厂，并支持随时重读条款或关机）。
+2. 首次启动会默认以简体中文弹出非商业许可协议提示页（支持中/英切换，同意条款需等待 10 秒倒计时）；同意后即可进入正常主界面（界面语言遵循持久化设置），如不同意可进入「仅限恢复原厂模式」（继承许可协议页当前语言，免关键分区门控放行 `partition:4`、`abl`、`xbl` 与 `raw_boot` 刷回原厂，并支持随时重读条款或关机）。
 3. 接受条款后，在 20s 内进入类似下面的界面：
   ![首次启动 PABL-FB 时的界面](docs/assets/pabl_first_boot.png)
 
@@ -105,7 +106,9 @@
 
 为了启动到 Android，必须提供一个可用的 ACK 作为尾随内核，建议直接使用刚才备份的内核。
 
-> [!tip] 尾随内核（Trailing Kernel）
+> [!TIP]
+> 尾随内核（Trailing Kernel）
+> 
 > PABL-FB 使用设备的 `boot` 分区存放它本身，对于一个 96 MiB 大小的 `boot` 分区，在刷入 PABL-FB 后，其内部的结构是这样的：
 >
 > ![刷入 PABL-FB 后的 boot 分区结构示意图](docs/assets/boot_partition_layout_zh_cn.png)
@@ -168,7 +171,8 @@ fastboot flash pabl_fb path/to/pablfb/firmware.img # 自动检测活动插槽，
 ```bash
 bash scripts/setup_wsl_env.sh
 bash scripts/build.sh --list-devices
-bash scripts/build.sh --device sm8750/lenovo-tb522
+python3 scripts/extract_dxe.py --device sm8750/lenovo-tb522 --firmware <path_to_tb522_firmware> --skip-if-cached
+bash scripts/build.sh --device sm8750/lenovo-tb522 --clean
 python3 scripts/verify_rebuilt_images.py --device-spec sm8750/lenovo-tb522
 ```
 
@@ -178,16 +182,17 @@ python3 scripts/verify_rebuilt_images.py --device-spec sm8750/lenovo-tb522
 
 项目的所有底层技术细节、命令用法与编译刷入说明已按类别整理至 `docs/` 目录：
 
-- [新设备适配完整指南](docs/adaptation/new-device-guide.md)：新机型解包、内存映射、DXE 补丁逆向、声明式建档与 OTA 空洞配置全流程。
+- [新设备适配完整指南](docs/adaptation/new-device-guide.md)：新机型解包、内存映射、DXE 补丁逆向、声明式建档与 OTA 桥接配置全流程。
 - [联想设备适配速查](docs/adaptation/lenovo.md)：联想机型能力开关矩阵（含 TB522FU 与 TB710FU 差异）、DXE 适配要点与校验命令。
-- [小米设备适配速查](docs/adaptation/xiaomi.md)：Xiaomi 15 Pro（`haotian`）、Xiaomi 15（`dada`）与 Xiaomi 12S（`mayfly`，非 NO_AVB 参考实现）的内存映射、电量计与 DXE 补丁及实机验证记录。
+- [小米设备适配速查](docs/adaptation/xiaomi.md)：Xiaomi 15 Pro（`haotian`）、Xiaomi 15（`dada`）、Redmi K90 Ultra（`warsaw`）与 Xiaomi 12S（`mayfly`，非 NO_AVB 参考实现）的内存映射、电量计与 DXE 补丁及实机验证记录。
 - [一加设备适配速查](docs/adaptation/oneplus.md)：适配文档骨架。
 - [平台适配与底层补丁](docs/platform-adaptation.md)：内存映射、高分屏帧缓冲适配、Post-ABL DXE 驱动补丁与多硅片厂商解耦架构。
 - [启动流程、菜单与分区状态管理](docs/boot-and-partition-management.md)：BDS 启动链路、PMIC 定向重启、`misc` 持久化标志、VerifiedBoot 状态与 A/B 槽位保护。
 - [重启方式矩阵](docs/reboot-matrix.md)：按默认启动目标（PABL-FB / Android / UEFI ESP）拆分的各模式间切换与重启速查表。
 - [NO_AVB 场景下的 Android 引导实现与限制](docs/android-no-avb-boot.md)：无 `vbmeta` 槽位下引导 Android 与密钥上下文对齐说明。
-- [Android 层 OTA 兼容与自动迁移方案](docs/android-ota-bridge.md)：基于无损尾随内核格式、可配置分区策略、多设备清单与瞬态注入的系统更新桥接方案。
-- [OTA Bridge 事件总线与插件架构规范](docs/ota-plugin-architecture.md)：`pabld` 全生命周期事件钩子、双目录插件叠加、双向消息通道、只读影子注册与下游动态修补插件开发指南。
+- [Android 层 OTA 兼容与自动迁移方案](docs/android_ota/android-ota-bridge.md)：基于无损尾随内核格式、可配置分区策略、多设备清单与瞬态注入的系统更新桥接方案。
+- [pabld 命令手册](docs/android_ota/pabld-cli.md)：守护进程控制、基线管理、GPT 迁移、VBH 计算、在线刷入与 `misc` 联动子命令参考。
+- [OTA Bridge 事件总线与插件架构规范](docs/android_ota/ota-plugin-architecture.md)：`pabld` 全生命周期事件钩子、双目录插件叠加、双向消息通道、只读影子注册与下游动态修补插件开发指南。
 - [Fastboot 扩展命令与安全门控](docs/fastboot-commands.md)：分区导出、按 LUN 刷入分区表、分级解锁门控、RPMB 与扩展 OEM 命令速查。
 - [日志持久化与排障](docs/logging-and-troubleshooting.md)：保留内存窗口、`logfs` 目录布局、接力刷盘时机与日志导出方式。
 - [构建、校验、目录结构与刷入指南](docs/build-and-flashing.md)：仓库结构、WSL2 编译校验流程、多设备发布打包与多种刷入方式详解。
@@ -204,8 +209,7 @@ python3 scripts/verify_rebuilt_images.py --device-spec sm8750/lenovo-tb522
 - 严禁将本项目用于任何直接或间接的盈利或商业用途，明确禁止售卖或变相收费分发、预装至待售/改装设备，以及提供任何形式的付费刷机、远程代刷或有偿协助服务（无论收费名义为手工费、远程费、教程费或赞助门槛）；
 - 本项目基于 CodeLinaro `QcomModulePkg`（`BSD-3-Clause-Clear` 等）、TianoCore EDK2 / Microsoft Project Mu（`BSD-2-Clause-Patent`）与 `Project-Aloha/mu_aloha_platforms`（`BSD-2-Clause`、`MIT`）等上游开源项目构建，上游原始代码继续受各自原开源协议约束，完整归属与声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-关于仓内闭源 DXE 文件的说明与规划：
+关于闭源 DXE 与原厂提取物的说明：
 
-- 当前仓库部分机型目录下暂存的原厂高通/OEM 闭源 DXE 驱动、硬件配置与分区表模板归高通及对应设备厂商所有，明确排除在本项目许可授权范围之外（详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）；
-- 本项目后续将逐步移除仓库内所有闭源 DXE 二进制文件，转为通过自动化脚本从用户本地持有的原厂固件包中自动提取并应用补丁。
-
+- 本仓库已不再跟踪任何特定机型的闭源 DXE 二进制或原厂固件提取物，所需组件统一由 `scripts/` 下的自动化脚本从用户本地持有的同名版本原厂固件包中提取并应用补丁；
+- 上述原厂组件归高通及对应设备厂商所有，明确排除在本项目许可授权范围之外（详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。新机型适配 PR 必须提供提取脚本、设备配置与对应原厂固件版本，不接受直接提交闭源二进制。

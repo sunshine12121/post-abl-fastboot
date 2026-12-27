@@ -25,9 +25,9 @@ Copyright (c) 2026 WASDDestroy and PABL-FB Contributors. All rights reserved.
 上述第三方开源组件的原始部分继续受其各自原有开源许可证约束。本协议第二条与第三条所设定的非商业限制仅适用于第 1.1 条所定义的“本软件”（即本项目原创代码、本项目增量修改以及整合后的整体发行物），**不改变、不限制、不取代亦不试图重新许可任何上游开源代码原始部分自身的许可与分发条款**（包括完整尊重并遵守 Eric Young / SSLeay 等上游许可的不可变更条款）。任何人使用或再分发本项目时，必须同时完整履行仓库根目录 `THIRD_PARTY_NOTICES.md` 中列明的全部上游版权声明、免责声明与 `NOTICE` 保留义务。
 
 1.3 明确排除的第三方闭源专有资产（“排除项”）
-本仓库在过渡期内现存的、或编译固件镜像中可能包含的、从原厂固件中提取的高通（Qualcomm Technologies, Inc.）及设备厂商（包括但不限于 Lenovo、Xiaomi、Nubia 等）闭源专有文件——包括但不限于各机型 `Binaries/` 目录下的 `.efi` DXE 驱动、`.depex`、面板 `.xml`、`.cfg`、`.csv`、`logo*.bmp`、`DeviceTreeBlob/*.dtb`、`ACPI/DSDT.aml` 以及 `partition_table/*.bin` 等——完全排除在本协议授权范围之外。
+由自动化脚本从用户本地原厂固件中提取、或编译固件镜像中可能包含的高通（Qualcomm Technologies, Inc.）及设备厂商（包括但不限于 Lenovo、Xiaomi 等）闭源专有文件——包括但不限于各机型原厂 `.efi` DXE 驱动、`.depex`、面板 `.xml`、`.cfg`、`.csv`、`logo*.bmp`、`DeviceTreeBlob/*.dtb`、闭源 ACPI 表以及 `partition_table/*.bin` 等（含仓库内若仍保留的任何平台级预编译参考资源）——完全排除在本协议授权范围之外。
 
-本项目作者及贡献者不对上述排除项主张任何版权或其他知识产权，亦不就上述排除项向任何第三方授予使用、复制、修改或再分发许可；其全部权利归各自原版权方所有。用户应仅在本人合法拥有对应正版硬件设备且自行评估并遵守适用法律与原厂固件权利的前提下使用。本项目正逐步将上述闭源二进制文件移出仓库并改为由自动化脚本从用户本地持有的原厂固件中提取。
+本项目作者及贡献者不对上述排除项主张任何版权或其他知识产权，亦不就上述排除项向任何第三方授予使用、复制、修改或再分发许可；其全部权利归各自原版权方所有。用户应仅在本人合法拥有对应正版硬件设备且自行评估并遵守适用法律与原厂固件权利的前提下使用。本仓库已不再跟踪任何特定机型的闭源二进制文件，所需组件统一由自动化脚本从用户本地持有的同名版本原厂固件中提取。
 
 二、有限许可授予（仅限个人非商业使用）
 
@@ -84,7 +84,7 @@ Copyright (c) 2026 WASDDestroy and PABL-FB Contributors. All rights reserved.
 本协议不以明示、默示、禁反言或其他任何方式授予任何专利许可（与上游 CodeLinaro `BSD-3-Clause-Clear` 的无专利授权原则保持一致）。
 
 4.2 无商标与背书授权
-本协议不授予使用“PABL-FB”“Post-ABL Fastboot”、本项目图标、作者或贡献者名义，或任何第三方商标（包括但不限于 Qualcomm、Lenovo、Xiaomi、Nubia、Android、Linux Foundation、Microsoft 等）进行宣传、背书或暗示关联关系的权利。
+本协议不授予使用“PABL-FB”“Post-ABL Fastboot”、本项目图标、作者或贡献者名义，或任何第三方商标（包括但不限于 Qualcomm、Lenovo、Xiaomi、Android、Linux Foundation、Microsoft 等）进行宣传、背书或暗示关联关系的权利。
 
 五、社区贡献
 
@@ -149,9 +149,9 @@ This Project incorporates or builds upon code and assets from third-party open-s
 The original portions of such upstream open-source components remain governed by their respective upstream licenses. The non-commercial restrictions in Sections 2 and 3 of this License apply solely to the Covered Work defined in Section 1.1 (the Project's original code, incremental modifications, and combined distribution as a whole) and **do NOT change, restrict, supersede, or purport to relicense the license or distribution terms of any upstream open-source code itself** (expressly respecting anti-relicensing clauses such as Eric Young / SSLeay). Any use or redistribution must fully comply with all upstream copyright notices, disclaimers, and `NOTICE` obligations listed in `THIRD_PARTY_NOTICES.md`.
 
 1.3 Excluded Third-Party Proprietary Binaries ("Excluded Materials")
-Proprietary files extracted from stock firmware belonging to Qualcomm Technologies, Inc. and device OEMs (including without limitation Lenovo, Xiaomi, Nubia, etc.) that may currently reside in this repository during the transition period or be packaged into compiled firmware images—including without limitation `.efi` DXE drivers, `.depex`, panel `.xml`, `.cfg`, `.csv`, `logo*.bmp` under device `Binaries/` directories, `DeviceTreeBlob/*.dtb`, `ACPI/DSDT.aml`, and `partition_table/*.bin`—are EXPRESSLY EXCLUDED from the scope of this License.
+Proprietary files extracted from stock firmware belonging to Qualcomm Technologies, Inc. and device OEMs (including without limitation Lenovo, Xiaomi, etc.) that are extracted locally by automated scripts or packaged into compiled firmware images—including without limitation stock `.efi` DXE drivers, `.depex`, panel `.xml`, `.cfg`, `.csv`, `logo*.bmp`, `DeviceTreeBlob/*.dtb`, closed-source ACPI tables, and `partition_table/*.bin` (as well as any platform-level prebuilt reference assets that may remain in-tree)—are EXPRESSLY EXCLUDED from the scope of this License.
 
-The Project authors and contributors claim NO copyright or ownership over the Excluded Materials and grant NO license to use, copy, modify, or redistribute them. All rights in the Excluded Materials remain with their respective owners. You are solely responsible for ensuring lawful ownership of corresponding genuine hardware and compliance with applicable laws and OEM firmware terms. The Project is progressively migrating away from storing closed-source DXE binaries in-tree toward automated local extraction scripts operating on user-supplied stock firmware.
+The Project authors and contributors claim NO copyright or ownership over the Excluded Materials and grant NO license to use, copy, modify, or redistribute them. All rights in the Excluded Materials remain with their respective owners. You are solely responsible for ensuring lawful ownership of corresponding genuine hardware and compliance with applicable laws and OEM firmware terms. This repository no longer tracks device-specific closed-source binaries; required components are extracted locally from user-supplied stock firmware via automated scripts.
 
 2. Limited License Grant (Non-Commercial Personal Use Only)
 
@@ -208,7 +208,7 @@ Without prior express written permission from the copyright holders, NO individu
 NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY THIS LICENSE (consistent with the upstream CodeLinaro `BSD-3-Clause-Clear` license).
 
 4.2 No Trademark License
-This License grants no permission to use the names "PABL-FB", "Post-ABL Fastboot", project logos, author/contributor names, or any third-party trademarks (including Qualcomm, Lenovo, Xiaomi, Nubia, Android, The Linux Foundation, Microsoft, etc.) for endorsement, promotion, or implied affiliation.
+This License grants no permission to use the names "PABL-FB", "Post-ABL Fastboot", project logos, author/contributor names, or any third-party trademarks (including Qualcomm, Lenovo, Xiaomi, Android, The Linux Foundation, Microsoft, etc.) for endorsement, promotion, or implied affiliation.
 
 5. Contributions
 

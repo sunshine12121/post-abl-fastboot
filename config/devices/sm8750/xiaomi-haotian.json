@@ -40,6 +40,28 @@
     "fastboot_hotkey": "vol_up_down",
     "boot_hw_wdog_guard": true
   },
+  "firmware_extract": {
+    "baseline_version": "OS3.0.3.0.WOBCNXM",
+    "seed_asset": "sm8750-xiaomi-haotian.tar.xz",
+    "uefi_elf_sha256": "c34cdb6900549b4b980f8e4148d45d33da2be7ba9da80917459e57f895fa6ccb",
+    "vendor_boot_sha256": "7d935a0815cdbb918e2c4585409fb6b7b3cff6455a380f504818b8aef6d1cdd7",
+    "android_dtb_model": null,
+    "android_dtb_sha256": "e83698b73afad12bd8a1ca94ad79fb111049bee0f9ee755d78c6f84430e3eade",
+    "expected_raw_files_count": 86,
+    "dxe_guids": {
+      "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6"
+    },
+    "patched_dxe_sha256": {
+      "SPMIDxe": "4a75a540517555a489a5a1114c20d7a93a53f81abbe9d320ed778ef046778589",
+      "QcomWDogDxe": "309e768f4515b18c4221530f98c347812a9e14e5220670f8abe6ff5046e99929",
+      "ClockDxe": "761fe9475a68abf2f0bcef56e0e9742f1c63d5f3496229ac41841849b0f1d126",
+      "UFSDxe": "c1f38f9187571bdc7dcb10265eff3deb10ec49c39d55fffc3978e0fea96fdf0f",
+      "UsbConfigDxe": "a7b7ba4cdcc44ca9ec9dea5004c62459a773a2be0436409c3dfdc8b2a9afbbd4",
+      "EXFG": "f4f1714bd9799eebc36625919c0eb97735715eddebf02f68a1ea148ea54796d0",
+      "PmicDxe": "1bfd0ea41eea0b93959ae82d400f09ef99bf773c275aa6dedde47cd6c802bd8a",
+      "QcomChargerDxeLA": "bb116095386aaec3e65203385c46e263280846822468eb570df28aa470759f33"
+    }
+  },
   "verify": {
     "expected_resolution": [1440, 3200],
     "smbios_tokens": ["Xiaomi", "Xiaomi 15 Pro", "haotian"],
